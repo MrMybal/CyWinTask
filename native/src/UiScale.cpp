@@ -1,4 +1,5 @@
 #include "UiScale.h"
+#include "AppPaths.h"
 
 #include <windows.h>
 
@@ -15,6 +16,12 @@ constexpr wchar_t registryValue[] = L"UiScalePercent";
 
 void load()
 {
+    if (app_paths::portable()) {
+        const auto settings = app_paths::uiSettings();
+        const auto found = settings.find("zoom_percent");
+        if (found != settings.end() && found->is_number_integer()) zoomPercent = std::clamp(found->get<int>(), 100, 170);
+        return;
+    }
     DWORD value {};
     DWORD size = sizeof(value);
     if (RegGetValueW(HKEY_CURRENT_USER, registryKey, registryValue, RRF_RT_REG_DWORD, nullptr, &value, &size) == ERROR_SUCCESS
@@ -32,6 +39,7 @@ void adjust(const int delta)
     if (next == zoomPercent) return;
     zoomPercent = next;
     zoomChanged = true;
+    if (app_paths::portable()) { app_paths::saveUiSetting("zoom_percent", zoomPercent); return; }
     HKEY key {};
     if (RegCreateKeyExW(HKEY_CURRENT_USER, registryKey, 0, nullptr, 0, KEY_SET_VALUE, nullptr, &key, nullptr)
         == ERROR_SUCCESS) {

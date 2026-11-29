@@ -2,6 +2,8 @@
 
 [README](../README.fr.md) · [Notes de version](../VERSION.fr.md)
 
+[Manuel français — matériel et températures](../Documentation/Documentation.html#/fr/hardware) · [English](Hardware.md). Les fonctions matérielles de ce guide 0.11.0 restent présentes dans les sources 0.12.0. Le manuel ajoute la prise en main, les tutoriels et le dépannage.
+
 ## Processus GPU
 
 Ouvrir **Processus → Processus GPU**. Chaque ligne associe un processus à un adaptateur GPU. Un même PID peut donc apparaître sur plusieurs GPU. Le tableau affiche l'utilisation du moteur le plus chargé, la mémoire GPU locale et partagée, ainsi que la confiance, le CPU et la mémoire du processus lorsque ces informations sont accessibles.

@@ -1,8 +1,11 @@
 #include "AppUi.h"
 #include "UiScale.h"
 #include "UiLocale.h"
+#include "WindowChrome.h"
+#include "UpdateService.h"
+#include "AppVersion.h"
 
-#include <cyui/Core.h>
+#include <cyui/CyUI.h>
 #include <cyui/Locale.h>
 #include <imgui.h>
 #include <imgui_impl_dx11.h>
@@ -10,13 +13,18 @@
 #include <d3d11.h>
 #include <shellapi.h>
 #include <windows.h>
+#include <windowsx.h>
 
 #include <cwchar>
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <string>
+#include <string_view>
 #include <vector>
+
+static_assert(std::string_view(CYUI_VERSION) == "1.3.0");
+static_assert(CYUI_VERSION_NUM == 10300);
 
 extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND, UINT, WPARAM, LPARAM);
 
@@ -28,6 +36,8 @@ ID3D11RenderTargetView* target {};
 UINT resizeWidth {}, resizeHeight {};
 bool imguiReady {};
 float uiDpiMultiplier { 1.0f };
+float chromeHeight { 40.0f };
+float chromeControlsWidth { 152.0f };
 
 void createTarget()
 {
@@ -125,6 +135,60 @@ bool captureDemoFrame(const wchar_t* path)
 }
 LRESULT WINAPI windowProc(HWND window, UINT message, WPARAM wParam, LPARAM lParam)
 {
+    // Retain the standard window styles for Snap, Alt+Tab and the system menu,
+    // while giving the application the entire frame to draw.
+    if (message == WM_NCCALCSIZE && wParam) {
+        if (IsZoomed(window)) {
+            MONITORINFO monitor { sizeof(monitor) };
+            if (GetMonitorInfoW(MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST), &monitor))
+                reinterpret_cast<NCCALCSIZE_PARAMS*>(lParam)->rgrc[0] = monitor.rcWork;
+        }
+        return 0;
+    }
+    if (message == WM_GETMINMAXINFO) {
+        MONITORINFO monitor { sizeof(monitor) };
+        if (GetMonitorInfoW(MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST), &monitor)) {
+            auto* limits = reinterpret_cast<MINMAXINFO*>(lParam);
+            limits->ptMaxPosition.x = monitor.rcWork.left - monitor.rcMonitor.left;
+            limits->ptMaxPosition.y = monitor.rcWork.top - monitor.rcMonitor.top;
+            limits->ptMaxSize.x = monitor.rcWork.right - monitor.rcWork.left;
+            limits->ptMaxSize.y = monitor.rcWork.bottom - monitor.rcWork.top;
+        }
+        return 0;
+    }
+    if (message == WM_NCHITTEST) {
+        RECT bounds {};
+        if (GetWindowRect(window, &bounds)) {
+            const POINT cursor { GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam) };
+            if (!IsZoomed(window)) {
+                const UINT dpi = GetDpiForWindow(window);
+                const int edgeX = GetSystemMetricsForDpi(SM_CXSIZEFRAME, dpi)
+                    + GetSystemMetricsForDpi(SM_CXPADDEDBORDER, dpi);
+                const int edgeY = GetSystemMetricsForDpi(SM_CYSIZEFRAME, dpi)
+                    + GetSystemMetricsForDpi(SM_CXPADDEDBORDER, dpi);
+                const bool left = cursor.x < bounds.left + edgeX;
+                const bool right = cursor.x >= bounds.right - edgeX;
+                const bool top = cursor.y < bounds.top + edgeY;
+                const bool bottom = cursor.y >= bounds.bottom - edgeY;
+                if (top && left) return HTTOPLEFT;
+                if (top && right) return HTTOPRIGHT;
+                if (bottom && left) return HTBOTTOMLEFT;
+                if (bottom && right) return HTBOTTOMRIGHT;
+                if (left) return HTLEFT;
+                if (right) return HTRIGHT;
+                if (top) return HTTOP;
+                if (bottom) return HTBOTTOM;
+            }
+            POINT client = cursor;
+            ScreenToClient(window, &client);
+            RECT area {};
+            GetClientRect(window, &area);
+            if (client.y >= 0 && client.y < static_cast<LONG>(chromeHeight)
+                && client.x >= 0 && client.x < area.right - static_cast<LONG>(chromeControlsWidth))
+                return HTCAPTION;
+            return HTCLIENT;
+        }
+    }
     if (imguiReady && ImGui_ImplWin32_WndProcHandler(window, message, wParam, lParam)) return true;
     switch (message) {
     case WM_SIZE:
@@ -148,6 +212,12 @@ LRESULT WINAPI windowProc(HWND window, UINT message, WPARAM wParam, LPARAM lPara
 }
 }
 
+void window_chrome::setHitTestMetrics(const float height, const float controlsWidth)
+{
+    chromeHeight = height;
+    chromeControlsWidth = controlsWidth;
+}
+
 int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int)
 {
     bool demoMode = false, performanceAtStart = false, assistantAtStart = false, performanceDetailsAtStart = false;
@@ -156,9 +226,16 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int)
     std::wstring demoCapturePath;
     int mcpLocalPort = -1;
     int utilityAtStart = 0;
+    bool openUpdates = false;
+    std::string updatedFrom;
     int argumentCount {};
     if (auto** arguments = CommandLineToArgvW(GetCommandLineW(), &argumentCount)) {
         for (int i = 1; i < argumentCount; ++i) {
+            openUpdates |= std::wcscmp(arguments[i], L"--check-updates") == 0;
+            if (std::wcscmp(arguments[i], L"--cy-updated-from") == 0 && i + 1 < argumentCount) {
+                const std::wstring value = arguments[++i];
+                updatedFrom.assign(value.begin(), value.end());
+            }
             demoMode |= std::wcscmp(arguments[i], L"--demo") == 0;
             performanceAtStart |= std::wcscmp(arguments[i], L"--performance") == 0;
             if (std::wcscmp(arguments[i], L"--performance-details") == 0) {
@@ -194,6 +271,9 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int)
         }
         LocalFree(arguments);
     }
+    app_update::Service updates(demoMode);
+    updates.start(updatedFrom);
+    if (openUpdates) updates.openWindow();
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     ui_locale::load();
     WNDCLASSEXW wc { sizeof(wc), CS_CLASSDC, windowProc, 0, 0, instance,
@@ -208,9 +288,11 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int)
     const int width = std::min(1500, availableWidth - 40);
     const int height = std::min(930, availableHeight - 40);
     HWND window = CreateWindowW(wc.lpszClassName, ui_locale::french()
-            ? L"CyWinTask 0.11.0 — Gestionnaire des tâches" : L"CyWinTask 0.11.0 — Task Manager",
+            ? L"CyWinTask " CYWINTASK_VERSION_W L" — Gestionnaire des tâches" : L"CyWinTask " CYWINTASK_VERSION_W L" — Task Manager",
         WS_OVERLAPPEDWINDOW, work.left + (availableWidth - width) / 2,
         work.top + (availableHeight - height) / 2, width, height, nullptr, nullptr, instance, nullptr);
+    SetWindowPos(window, nullptr, 0, 0, 0, 0,
+        SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
     if (!createDevice(window)) {
         MessageBoxW(nullptr, ui_locale::french()
             ? L"Direct3D 11 est indisponible." : L"Direct3D 11 is unavailable.",
@@ -240,7 +322,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int)
     imguiReady = true;
     {
         AppUi app(device, demoMode, performanceAtStart, assistantAtStart, mcpLocalPort, utilityAtStart,
-            performanceDetailsAtStart);
+            performanceDetailsAtStart, &updates);
         bool done = false;
         int demoFrames = 0;
         while (!done) {
@@ -257,6 +339,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int)
                 resizeWidth = resizeHeight = 0;
                 createTarget();
             }
+            if (updates.closeRequested()) { PostMessageW(window, WM_CLOSE, 0, 0); }
             if (IsIconic(window)) { app.idle(); Sleep(100); continue; }
             if (ui_scale::consumeChanged()) cyui::applyDpi(ui_scale::combinedDpi() * uiDpiMultiplier);
             ImGui_ImplDX11_NewFrame();

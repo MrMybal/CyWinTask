@@ -1,10 +1,19 @@
-# CyWinTask 0.11.0
+# CyWinTask 0.12.0
 
-[English](VERSION.md) · [README](README.fr.md) · [Version publiée](https://github.com/MrMybal/CyWinTask/releases/tag/v0.11.0)
+[English](VERSION.md) · [README](README.fr.md) · [Version publiée](https://github.com/MrMybal/CyWinTask/releases/tag/v0.12.0)
 
-**Statut : en développement.** Cette version comprend l’application native Windows x64, son collecteur et le CLI autonome.
+**Statut : disponible.** Cette version comprend l’application native Windows x64, son collecteur et le CLI autonome.
 
-## Changements de la version 0.11.0
+## Changements de la version 0.12.0
+
+- Intégration de CyInstaller 0.1.0 pour l'installation, les mises à jour GitHub HTTPS/SHA-256, la confirmation de démarrage et le retour arrière.
+- Ajout des recherches en arrière-plan, du bouton Mises à jour et de `--check-updates`, avec le moteur propre à l'installation.
+- Remplacement du packaging Inno Setup par CyInstaller en local. La première migration utilise un dossier stable distinct et conserve les réglages et l'historique.
+- Passage à CyMCPSDK 0.7.5 (`35d2d4f`), avec annonce MCP publique et Free par défaut, en conservant les choix explicites et les droits protégés de `/v1`.
+
+Les mises à jour utilisent le mode GitHub sans signature Ed25519. Les portables autonomes embarquent leur updater et gardent les données dans UserData. Les anciennes installations expérimentales signées nécessitent une réinstallation de confiance, pas une mise à jour ordinaire affaiblissant la politique. Voir le [guide CyInstaller](docs/CyInstaller.fr.md).
+
+## Déjà présent dans la version 0.11.0
 
 - Remplacement de la barre supérieure chargée par une barre latérale CyUI avec indicateurs CPU, RAM, GPU et VRAM, et mode à icônes pour les fenêtres étroites.
 - Refonte de Processus : tableau plus lisible, liens parents/enfants plus nets, cellules colorées selon la charge et panneau latéral d’inspection.
@@ -44,4 +53,4 @@
 - L’historique des applications, la gestion des programmes au démarrage et celle des services ne sont pas encore inclus. CyWinTask ne remplace pas le Gestionnaire de tâches Windows ni ses raccourcis.
 - La compilation depuis les sources demande un accès aux dépôts privés CyUI, CyMCPSDK et CyHWInfo ; les paquets publiés comprennent leurs composants compilés.
 
-Voir le [guide matériel](docs/Hardware.fr.md) et le [guide Assistant, CLI et MCP](docs/CyMCPSDK.fr.md). La [version 0.11.0](https://github.com/MrMybal/CyWinTask/releases/tag/v0.11.0) fournit l’installateur, le ZIP portable et les sommes SHA-256.
+Voir le [guide matériel](docs/Hardware.fr.md) et le [guide Assistant, CLI et MCP](docs/CyMCPSDK.fr.md). La [version 0.12.0](https://github.com/MrMybal/CyWinTask/releases/tag/v0.12.0) fournit l’installateur, le ZIP portable et les sommes SHA-256.

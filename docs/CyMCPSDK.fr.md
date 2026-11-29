@@ -1,10 +1,12 @@
 # Assistant, CLI et MCP
 
+[Manuel français — Assistant](../Documentation/Documentation.html#/fr/assistant) · [CLI](../Documentation/Documentation.html#/fr/cli) · [MCP](../Documentation/Documentation.html#/fr/mcp) · [English](CyMCPSDK.md). Les parcours utilisateur sont dans le lecteur ; les détails de compilation et de vérification sont conservés ici pour la maintenance.
+
 L'Assistant, le CLI et les quatre profils d'accès MCP décrits ci-dessous sont disponibles dans CyWinTask depuis la version 0.9.0.
 
 ## Compilation et versions
 
-CyWinTask compile CyMCPSDK **0.7.2** depuis les sources à la révision `e562c731a146d599e3404718ea8414bb5b96b66d` (voir `native/CYMCP_REVISION`, descendant compatible de `34d4bca`). CyUI est utilisé à la révision `6ef01cfcdb197f3a89d64618ce5ef8818c704728` (voir `native/CYUI_REVISION`). Les copies locales placées à côté du dépôt CyWinTask sont privilégiées. Si les sources manquent, `native/Sync-CyMCPSDK.ps1` et `native/Sync-CyUI.ps1` récupèrent les révisions fixées. La compilation échoue si une source présente ne correspond pas à la révision attendue.
+CyWinTask compile CyMCPSDK **0.7.5** depuis les sources à la révision `35d2d4fd85982d3d0ba278594e85fa37f325b4f2` (voir `native/CYMCP_REVISION`), qui inclut les corrections de découverte MCP. CyUI **1.3.0** est compilé à la révision `1e9ed1f5fb6981fb54644184766c44a3cb93691e` (voir `native/CYUI_REVISION`). Les copies locales placées à côté du dépôt CyWinTask sont privilégiées, notamment `../CyMCPSDK` et `../CyImgui_Interface`. Si les sources manquent, `native/Sync-CyMCPSDK.ps1` et `native/Sync-CyUI.ps1` récupèrent les révisions fixées. Pour CyUI, un checkout partagé modifié ou à une autre révision sert uniquement à extraire le commit épinglé dans `artifacts/cyui-<révision>` ; ses changements locaux sont conservés. La compilation vérifie la révision et les macros `CYUI_VERSION` / `CYUI_VERSION_NUM` (1.3.0 / 10300). La copie SDK épinglée peut être actualisée si elle est propre ; ses changements locaux ne sont jamais écrasés.
 
 ```powershell
 ./native/Sync-CyMCPSDK.ps1
@@ -13,6 +15,8 @@ CyWinTask compile CyMCPSDK **0.7.2** depuis les sources à la révision `e562c73
 ```
 
 `-Offline` emploie le cache NuGet local. Omettre cette option si les paquets nécessaires n'y sont pas. `-Checks` compile et exécute les tests intégrés du chat et du contrôle d'interface, puis enlève leurs exécutables du dossier de distribution. La compilation active les modules CyMCPSDK Core, Platform, Http, MCP, AI et ChatUI. Local, l'application de démonstration, les exemples et les tests propres au SDK sont désactivés. CyUI fournit Core, Plots et DocumentViews. CyToolsCore n'était pas utilisé dans ce projet.
+
+Depuis 0.7.4, le client HTTP utilise libcurl. Installer une version x64 compatible avec le runtime MSVC statique `/MT` et indiquer `-CurlRoot <installation curl>` si CMake ne la trouve pas. Avec `-CurlSource <sources curl>`, le script compile et installe libcurl statique avec Schannel dans `artifacts/curl-mt-x64` ; les sources locales `../CyMCPSDK/.tools/curl/curl-8.23.0` sont détectées automatiquement. Une installation dynamique `/MD` ne convient pas à cette application. La licence curl accompagne la distribution. `-BuildDir` et `-OutputDir` permettent une compilation isolée, sans remplacer une application ouverte. Aucun workflow GitHub n'est nécessaire.
 
 ## Opérations communes
 
@@ -56,7 +60,7 @@ Dans l'onglet **Assistant → Droits des outils**, chaque opération possède sa
 
 ## Profils MCP locaux
 
-**Local contrôlé** est le profil par défaut : adresse seule sur `127.0.0.1`, droits par outil et confirmation avant tout arrêt. **Free** doit être choisi explicitement. Le serveur HTTP écoute seulement sur `127.0.0.1` et le client utilise l'adresse `/mcp` seule. Free utilise `LocalAccessProfile::free`, `LocalHttpServer::UnauthenticatedLoopback` et un registre `Policy::allow_all()`. Tout processus de la machine peut appeler les opérations exposées, y compris les modifications et l'arrêt d'un processus. Les schémas d'arguments et les contrôles du collecteur restent appliqués.
+**Free** est le profil par défaut : adresse seule sur `127.0.0.1`, sans jeton ni permission SDK ou confirmation supplémentaire sur les opérations exposées. Le serveur HTTP écoute seulement sur `127.0.0.1` et le client utilise l'adresse `/mcp` seule. Free utilise `LocalAccessProfile::free`, le handler séparé de `LocalMcpEndpoint` et un registre `Policy::allow_all()`. Tout processus de la machine peut appeler les opérations exposées, y compris les modifications et l'arrêt d'un processus. Les schémas d'arguments et les contrôles du collecteur restent appliqués. Le chat, `invoke` et stdio gardent leurs droits contrôlés.
 
 | Profil | Connexion | Opérations |
 | --- | --- | --- |
@@ -65,7 +69,7 @@ Dans l'onglet **Assistant → Droits des outils**, chaque opération possède sa
 | **Jeton seul** | Adresse et jeton | Toutes les opérations enregistrées. |
 | **Protégé** | Adresse et jeton | Droits cochés dans l'Assistant. |
 
-Le choix se fait dans **Assistant → Profil MCP** et est enregistré dans `%LOCALAPPDATA%\CyWinTask\mcp-access.json`. Une configuration sans `access_profile` explicite (ou l'absence de fichier) utilise Local contrôlé ; une valeur explicite `free`, `local_controlled`, `token_only` ou `protected` est conservée. Modifier le profil redémarre le serveur local. Pour un test isolé, `CYWINTASK_MCP_CONFIG` peut désigner un autre fichier JSON. Dans les profils à jeton, CyWinTask génère un jeton ou utilise `CYWINTASK_MCP_TOKEN` s'il contient au moins 32 caractères.
+Le choix se fait dans **Assistant → Profil MCP** et est enregistré dans `%LOCALAPPDATA%\CyWinTask\mcp-access.json`. Une configuration sans `access_profile` explicite (ou l'absence de fichier) utilise Free ; une valeur explicite `free`, `local_controlled`, `token_only` ou `protected` est conservée. La migration conserve les autres clés. Modifier le profil redémarre le serveur local. Pour un test isolé, `CYWINTASK_MCP_CONFIG` peut désigner un autre fichier JSON. Dans les profils à jeton, CyWinTask génère un jeton ou utilise `CYWINTASK_MCP_TOKEN` s'il contient au moins 32 caractères.
 
 ## CLI autonome
 
@@ -97,7 +101,11 @@ Le transport **stdio** se lance directement depuis un client MCP en donnant l'ex
 
 Il utilise les flux du processus enfant et n'a pas d'authentification réseau. Pour autoriser les arrêts sur **cette instance**, ajouter `--allow-stop` aux arguments ; l'outil exige aussi `confirm:true` et la date de création. Ajouter `--allow-details` pour lire le rapport avancé.
 
-Le serveur HTTP autonome écoute uniquement sur `127.0.0.1`, chemin `/mcp`. `CyWinTaskCli.exe serve 8765` démarre en **Local contrôlé** sans jeton ; `0` choisit un port libre et l'adresse exacte est écrite sur stderr. Utiliser `--profile free`, `--profile token_only` ou `--profile protected` pour choisir un autre profil. Les deux profils à jeton demandent `CYWINTASK_MCP_TOKEN` avec au moins 32 caractères, transmis par le client dans `Authorization: Bearer <jeton>`. Dans l'interface, cocher **Serveur MCP local** démarre le serveur avec le profil sélectionné ; copier l'adresse et, si nécessaire, le jeton depuis le panneau. Cette instance agit sur l'état réel lu par l'application ouverte. `CyWinTask.exe --assistant --mcp-local 8765` démarre directement l'instance graphique et son serveur sur ce port.
+Le serveur HTTP autonome écoute uniquement sur `127.0.0.1`, chemin `/mcp`. `CyWinTaskCli.exe serve 8765` démarre en **Free** sans jeton ; `0` choisit un port libre et l'adresse exacte est écrite sur stderr. Utiliser `--profile local_controlled`, `--profile token_only` ou `--profile protected` pour choisir un autre profil. Les deux profils à jeton demandent `CYWINTASK_MCP_TOKEN` avec au moins 32 caractères, transmis par le client dans `Authorization: Bearer <jeton>`. Dans l'interface, cocher **Serveur MCP local** démarre le serveur avec le profil sélectionné ; copier l'adresse et, si nécessaire, le jeton depuis le panneau. Cette instance agit sur l'état réel lu par l'application ouverte. `CyWinTask.exe --assistant --mcp-local 8765` démarre directement l'instance graphique et son serveur sur ce port.
+
+Le même serveur HTTP publie `GET /.well-known/cymcp` sans jeton dans les quatre profils : `name: CyWinTask`, `version: 0.7.5` (version du serveur SDK, identique à la négociation MCP), `protocol: mcp`, `path: /mcp` et `requiresToken` selon le profil actif. Cette annonce ne contient ni secret ni catalogue d'outils. Le SDK fournit les limites et validations HTTP ; le scan des ports et `probe_local_mcp` sont utilisés par CyMCPHub. CyWinTask ne scanne aucun port.
+
+`/mcp` possède son propre handler. `/v1` conserve une authentification Bearer et le registre contrôlé dans tous les profils, avec les commandes SDK `describe` et `invoke`. Free ne donne aucun droit supplémentaire sur `/v1`. Le CLI accepte `CYWINTASK_MCP_TOKEN` pour ce canal s'il contient au moins 32 caractères ; en son absence, un jeton interne aléatoire le protège. Dans l'interface, le jeton des profils protégés protège aussi `/v1`.
 
 Pour piloter cette instance depuis un terminal, utiliser `remote` avec l'adresse copiée. En profil Free ou Local contrôlé, aucun jeton n'est nécessaire :
 
@@ -113,6 +121,8 @@ La révision utilisée prend en charge la découverte moderne `server/discover`,
 
 ## Vérifications locales
 
-`Build-Native.ps1 -Checks` vérifie la connexion du chat à un fournisseur de test en mémoire, l'affichage progressif, l'annulation, une lecture du registre, le refus d'une confirmation et l'arrêt autorisé d'un **processus créé par le test**. Il vérifie aussi la migration des profils MCP, le catalogue des commandes d'interface, leur refus initial, le passage au thread UI, la révocation d'un droit et la validation des arguments en Free. `python native/tests/mcp_integration.py` vérifie les parcours CLI et stdio ainsi que les quatre profils HTTP. `python native/tests/mcp_app_integration.py` lance la vraie interface avec une configuration isolée pour vérifier le profil par défaut Local contrôlé (lecture permise, arrêt refusé), puis lecture, modification et arrêt d'un processus créé par le test en Free sans jeton, puis le refus sans jeton en Protégé. Les tests ne nécessitent aucun fournisseur IA externe.
+`Build-Native.ps1 -Checks` vérifie la connexion du chat à un fournisseur de test en mémoire, l'affichage progressif, l'annulation, une lecture du registre, le refus d'une confirmation et l'arrêt autorisé d'un **processus créé par le test**. Il vérifie aussi la migration des profils MCP, les choix explicites, le catalogue des commandes d'interface, leur refus initial, le passage au thread UI, la révocation d'un droit et la validation des arguments en Free. Les contrôles MCP vérifient l'annonce publique exacte, `probe_local_mcp`, une connexion SDK MCP réelle, les authentifications distinctes et les droits de `/v1` dans les quatre profils. Les tests de découverte du SDK sont compilés depuis la même révision et exécutés localement.
+
+`python native/tests/mcp_integration.py` vérifie les parcours CLI et stdio ainsi que les quatre profils HTTP. `python native/tests/mcp_app_integration.py` lance la vraie interface avec une configuration isolée : Free par défaut et après migration, lecture, modification et arrêt d'un processus créé par le test sans jeton, conservation de Local contrôlé et protections de Protégé et Jeton seul. `python native/tests/mcp_hub_integration.py` vérifie la détection des quatre profils par le scan des ports de CyMCPHub ; définir `CYMCPHUB_EXE` si son exécutable n'est pas dans `../CyMCPHub/build/sdk-075/`. Pour une distribution isolée, définir `CYWINTASK_TEST_DIST` avant ces commandes. Les tests ne nécessitent aucun fournisseur IA externe.
 
 Limites actuelles : le CLI autonome et le panneau ouvert possèdent chacun leur propre session du collecteur ; pour modifier la fenêtre ouverte, utiliser `remote` ou son serveur MCP. Les thèmes et la densité choisis uniquement au lancement ne se changent pas encore à chaud. L'appel d'un outil par un fournisseur IA réel dépend de la prise en charge des outils par le modèle choisi. L'annulation d'un arrêt déjà transmis au collecteur ne peut pas le défaire.

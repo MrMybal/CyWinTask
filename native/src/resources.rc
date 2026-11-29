@@ -1,9 +1,10 @@
 #define IDI_APP_ICON 1
+#include "AppVersion.h"
 IDI_APP_ICON ICON "../../Assets/cywintask.ico"
 
 1 VERSIONINFO
- FILEVERSION 0,11,0,0
- PRODUCTVERSION 0,11,0,0
+ FILEVERSION CYWINTASK_VERSION_NUMERIC
+ PRODUCTVERSION CYWINTASK_VERSION_NUMERIC
  FILEFLAGSMASK 0x3fL
  FILEFLAGS 0x0L
  FILEOS 0x40004L
@@ -16,9 +17,9 @@ BEGIN
   BEGIN
    VALUE "CompanyName", "CyWinTask"
    VALUE "FileDescription", "CyWinTask Task Manager"
-   VALUE "FileVersion", "0.11.0.0"
+   VALUE "FileVersion", CYWINTASK_VERSION
    VALUE "ProductName", "CyWinTask"
-   VALUE "ProductVersion", "0.11.0.0"
+   VALUE "ProductVersion", CYWINTASK_VERSION
   END
  END
  BLOCK "VarFileInfo"

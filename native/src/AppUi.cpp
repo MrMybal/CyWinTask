@@ -7,8 +7,11 @@
 #include "SensorLog.h"
 #include "UiScale.h"
 #include "UiLocale.h"
+#include "WindowChrome.h"
 #include "UiBridge.h"
 #include "UiKit.h"
+#include "UpdateService.h"
+#include "AppVersion.h"
 
 #include <cyhwinfo/ui.hpp>
 #include <cyui/Core.h>
@@ -230,9 +233,12 @@ struct DisplayRow {
 struct AppUi::State {
     explicit State(ID3D11Device* device, const bool demo, const bool showPerformance,
                    const bool showAssistant, const int mcpLocalPort, const int utilityAtStart,
-                   const bool showPerformanceDetails)
-        : icons(device), demoMode(demo), performancePage(showPerformance && !showAssistant), assistantPage(showAssistant)
+                   const bool showPerformanceDetails, app_update::Service* updateService)
+        : icons(device), demoMode(demo), updates(updateService), performancePage(showPerformance && !showAssistant), assistantPage(showAssistant)
     {
+        // An explicit --check-updates on a portable/broken installation must
+        // present the setup/repair message instead of silently opening the app.
+        if (updates && !updates->result().error.empty()) showUpdates = true;
         if (showPerformanceDetails) graphMode = false;
         if (utilityAtStart) {
             performancePage = assistantPage = false;
@@ -261,6 +267,8 @@ struct AppUi::State {
     ProcessTrust trust;
     SystemSnapshot snapshot;
     bool demoMode {};
+    app_update::Service* updates {};
+    bool showUpdates {};
     std::shared_ptr<UiBridge> uiBridge = std::make_shared<UiBridge>();
     bool hasSnapshot {}, performancePage {}, assistantPage {}, consolePage {}, temperaturePage {}, systemPage {};
     bool paused {}, graphMode { true }, graphRows {}, detailGraphCards {true}, groupByType {}, treeMode { true };
@@ -454,7 +462,12 @@ struct AppUi::State {
         for (const auto& key : selected) chosen.push_back({{"pid", key.id}, {"created", key.created}});
         for (const auto& [name, open] : detached) if (open) windows.push_back(name);
         for (const auto& device : snapshot.devices) devices.push_back(device.id);
-        return {{"ready", hasSnapshot},
+        return {{"ready", hasSnapshot}, {"app_version", CYWINTASK_VERSION},
+            {"updater", {{"managed", updates && updates->managed()},
+                {"phase", updates ? updates->phase() : "unmanaged"},
+                {"busy", updates && updates->busy()},
+                {"error", updates ? updates->result().error : ""},
+                {"updated_from", updates ? updates->updatedFrom() : ""}}},
             {"page", assistantPage ? "assistant" : consolePage ? "console" : temperaturePage ? "temperatures"
                 : systemPage ? "system" : performancePage ? "performance" : "processes"},
             {"paused", paused}, {"scale_percent", ui_scale::percent()},
@@ -1086,7 +1099,94 @@ struct AppUi::State {
         dirty = true;
         if (auto* window = static_cast<HWND>(ImGui::GetMainViewport()->PlatformHandleRaw))
             SetWindowTextW(window, french
-                ? L"CyWinTask 0.11.0 — Gestionnaire des tâches" : L"CyWinTask 0.11.0 — Task Manager");
+            ? L"CyWinTask " CYWINTASK_VERSION_W L" — Gestionnaire des tâches" : L"CyWinTask " CYWINTASK_VERSION_W L" — Task Manager");
+    }
+    void titleBar()
+    {
+        const float height = cyui::dp(38.0f);
+        const float buttonWidth = cyui::dp(44.0f);
+        const float controlsWidth = buttonWidth * 3.0f + cyui::dp(12.0f);
+        window_chrome::setHitTestMetrics(height, controlsWidth);
+        if (cyui::beginTopBar("##windowChrome", height)) {
+            const auto& colors = cyui::palette();
+            const float frameHeight = ImGui::GetFrameHeight();
+            const float logoSize = cyui::dp(21.0f);
+            const ImVec2 logoAt = ImGui::GetCursorScreenPos();
+            auto* draw = ImGui::GetWindowDrawList();
+            static const std::string executablePath = [] {
+                wchar_t path[MAX_PATH] {};
+                const DWORD count = GetModuleFileNameW(nullptr, path, static_cast<DWORD>(std::size(path)));
+                return count && count < std::size(path) ? utf8(std::wstring(path, count)) : std::string();
+            }();
+            if (auto* logo = icons.get(executablePath))
+                draw->AddImage(logo, logoAt, ImVec2(logoAt.x + logoSize, logoAt.y + logoSize));
+            else {
+                draw->AddRectFilled(logoAt, ImVec2(logoAt.x + logoSize, logoAt.y + logoSize),
+                    colors.accent, cyui::dp(5.0f));
+                const float logoFontSize = logoSize * 0.52f;
+                const ImVec2 logoTextSize = ImGui::GetFont()->CalcTextSizeA(logoFontSize, 100.0f, 0.0f, "CY");
+                draw->AddText(ImGui::GetFont(), logoFontSize,
+                    ImVec2(logoAt.x + (logoSize - logoTextSize.x) * 0.5f,
+                        logoAt.y + (logoSize - logoTextSize.y) * 0.5f), IM_COL32_WHITE, "CY");
+            }
+            ImGui::Dummy(ImVec2(logoSize, frameHeight));
+            ImGui::SameLine(0.0f, cyui::dp(8.0f));
+            {
+                cyui::ScopedFont font(cyui::boldFont());
+                ImGui::TextUnformatted("CyWinTask");
+            }
+            if (ImGui::GetWindowWidth() > cyui::dp(680.0f)) {
+                const char* pageNames[] {
+                    pick("Processus", "Processes"), "Performance", "Assistant", "Console",
+                    pick("Températures", "Temperatures"), pick("Système", "System info") };
+                ImGui::SameLine(0.0f, cyui::dp(12.0f));
+                ImGui::TextColored(cyui::vec(colors.textDim), "· %s", pageNames[activePage()]);
+                if (demoMode) {
+                    ImGui::SameLine(0.0f, cyui::dp(10.0f));
+                    cyui::badge("DEMO", cyui::Tone::warning);
+                }
+            }
+            ImGui::SameLine();
+            ImGui::SetCursorPosX(ImGui::GetWindowWidth() - controlsWidth + cyui::dp(4.0f));
+            auto button = [&](const char* id, const char* hint, const int glyph, const bool danger) {
+                const ImVec2 min = ImGui::GetCursorScreenPos();
+                const bool clicked = ImGui::InvisibleButton(id, ImVec2(buttonWidth, frameHeight));
+                const bool hovered = ImGui::IsItemHovered();
+                const ImVec2 max(min.x + buttonWidth, min.y + frameHeight);
+                if (hovered) draw->AddRectFilled(min, max, danger ? colors.error : colors.bg3, cyui::dp(4.0f));
+                const ImU32 ink = danger && hovered ? IM_COL32_WHITE : colors.text;
+                const float cx = (min.x + max.x) * 0.5f;
+                const float cy = (min.y + max.y) * 0.5f;
+                const float arm = cyui::dp(5.0f);
+                const float stroke = std::max(1.0f, cyui::dp(1.4f));
+                if (glyph == 0) draw->AddLine(ImVec2(cx - arm, cy + arm * 0.45f),
+                    ImVec2(cx + arm, cy + arm * 0.45f), ink, stroke);
+                else if (glyph == 1) {
+                    if (IsZoomed(static_cast<HWND>(ImGui::GetMainViewport()->PlatformHandleRaw))) {
+                        draw->AddRect(ImVec2(cx - arm + cyui::dp(2.0f), cy - arm - cyui::dp(2.0f)),
+                            ImVec2(cx + arm + cyui::dp(2.0f), cy + arm - cyui::dp(2.0f)), ink, 0.0f, 0, stroke);
+                        draw->AddRectFilled(ImVec2(cx - arm - cyui::dp(1.0f), cy - arm + cyui::dp(1.0f)),
+                            ImVec2(cx + arm - cyui::dp(1.0f), cy + arm + cyui::dp(1.0f)), colors.bg1);
+                        draw->AddRect(ImVec2(cx - arm - cyui::dp(1.0f), cy - arm + cyui::dp(1.0f)),
+                            ImVec2(cx + arm - cyui::dp(1.0f), cy + arm + cyui::dp(1.0f)), ink, 0.0f, 0, stroke);
+                    } else draw->AddRect(ImVec2(cx - arm, cy - arm), ImVec2(cx + arm, cy + arm),
+                        ink, 0.0f, 0, stroke);
+                } else {
+                    draw->AddLine(ImVec2(cx - arm, cy - arm), ImVec2(cx + arm, cy + arm), ink, stroke);
+                    draw->AddLine(ImVec2(cx + arm, cy - arm), ImVec2(cx - arm, cy + arm), ink, stroke);
+                }
+                cyui::tooltip(hint);
+                return clicked;
+            };
+            HWND window = static_cast<HWND>(ImGui::GetMainViewport()->PlatformHandleRaw);
+            if (button("##windowMinimize", pick("Réduire", "Minimize"), 0, false)) ShowWindow(window, SW_MINIMIZE);
+            ImGui::SameLine(0.0f, 0.0f);
+            if (button("##windowMaximize", IsZoomed(window) ? pick("Restaurer", "Restore")
+                    : pick("Agrandir", "Maximize"), 1, false)) ShowWindow(window, IsZoomed(window) ? SW_RESTORE : SW_MAXIMIZE);
+            ImGui::SameLine(0.0f, 0.0f);
+            if (button("##windowClose", pick("Fermer", "Close"), 2, true)) PostMessageW(window, WM_CLOSE, 0, 0);
+        }
+        cyui::endTopBar();
     }
     void zoomControls(const float width)
     {
@@ -1149,7 +1249,6 @@ struct AppUi::State {
                 cyui::divider(6.0f);
                 for (const auto& item : tools) entry(item);
             } else {
-                cyui::sidebarHeader("CyWinTask", demoMode ? ui_locale::tr("DÉMO") : nullptr);
                 cyui::sidebarGroup(pick("SURVEILLANCE", "MONITORING"));
                 for (const auto& item : monitor) entry(item);
                 cyui::sidebarGroup(pick("OUTILS", "TOOLS"));
@@ -1217,7 +1316,42 @@ struct AppUi::State {
             ImGui::SameLine(0.0f, cyui::dp(6.0f));
             languageCombo(ImGui::GetContentRegionAvail().x);
         }
+        if (narrow) {
+            if (cyui::iconButton(cyui::icon::download, pick("Mises à jour", "Updates"), false, 0, ImVec2(width, 0))) showUpdates = true;
+        } else {
+            const bool available = updates && updates->phase() == "available";
+            if (cyui::button(available ? pick("Mise à jour disponible", "Update available") : pick("Mises à jour...", "Updates..."),
+                    available ? cyui::Variant::primary : cyui::Variant::secondary, ImVec2(width, 0))) showUpdates = true;
+        }
         sidebarFooterHeight = ImGui::GetCursorPosY() - start;
+    }
+    void updateDialog()
+    {
+        const char* title = pick("Mises à jour de CyWinTask##updates", "CyWinTask updates##updates");
+        if (showUpdates) { ImGui::OpenPopup(title); showUpdates = false; }
+        ImGui::SetNextWindowViewport(ImGui::GetMainViewport()->ID);
+        if (!cyui::beginModal(title, nullptr, 520.0f)) return;
+        ImGui::TextUnformatted("CyWinTask " CYWINTASK_VERSION);
+        if (updates) {
+            if (!updates->updatedFrom().empty())
+                ImGui::Text(pick("Mise à jour depuis %s", "Updated from %s"), updates->updatedFrom().c_str());
+            if (!updates->managed())
+                ImGui::TextWrapped(pick("Installez CyWinTask avec son setup CyInstaller de confiance pour activer les mises à jour.",
+                    "Install CyWinTask with its trusted CyInstaller setup to enable updates."));
+            else if (updates->phase() == "available")
+                ImGui::Text(pick("Version disponible : %s", "Available version: %s"),
+                    updates->result().event.value("latest_version", std::string()).c_str());
+            else if (updates->busy()) ImGui::TextUnformatted(pick("CyInstaller est en cours d'exécution...", "CyInstaller is running..."));
+            if (!updates->result().error.empty())
+                ImGui::TextWrapped("%s", updates->result().error.c_str());
+            cyui::ScopedDisabled disabled(!updates->managed() || updates->busy());
+            if (cyui::button(pick("Rechercher et installer...", "Check and install..."), cyui::Variant::primary))
+                updates->openWindow();
+            ImGui::TextWrapped(pick("La fenêtre CyInstaller gère les notes de version, le téléchargement et votre choix de mise à jour.",
+                "The CyInstaller window handles release notes, downloads and your update choice."));
+        }
+        if (cyui::button(pick("Fermer", "Close"), cyui::Variant::secondary)) ImGui::CloseCurrentPopup();
+        cyui::endModal();
     }
     void statusBar()
     {
@@ -3063,14 +3197,15 @@ struct AppUi::State {
 
 AppUi::AppUi(ID3D11Device* device, const bool demoMode, const bool performanceAtStart,
              const bool assistantAtStart, const int mcpLocalPort, const int utilityAtStart,
-             const bool performanceDetailsAtStart)
+               const bool performanceDetailsAtStart, app_update::Service* updates)
     : state_(new State(device, demoMode, performanceAtStart, assistantAtStart, mcpLocalPort,
-        utilityAtStart, performanceDetailsAtStart)) {}
+        utilityAtStart, performanceDetailsAtStart, updates)) {}
 AppUi::~AppUi() { delete state_; }
 void AppUi::idle()
 {
     auto& state = *state_;
     state.receive();
+    if (state.updates) state.updates->poll(state.hasSnapshot && state.error.empty());
     state.uiBridge->drain([&state](const std::string& operation, const Json& args, bool unrestricted) {
         if (!unrestricted && (!state.assistantPane || !state.assistantPane->allows(operation)))
             throw Error("AccessDenied", "UI tool permission was revoked");
@@ -3094,11 +3229,13 @@ void AppUi::frame()
     }
     state.icons.beginFrame();
     state.receive();
+    if (state.updates) state.updates->poll(state.hasSnapshot && state.error.empty());
     state.uiBridge->drain([&state](const std::string& operation, const Json& args, bool unrestricted) {
         if (!unrestricted && (!state.assistantPane || !state.assistantPane->allows(operation)))
             throw Error("AccessDenied", "UI tool permission was revoked");
         return state.applyUiCommand(operation, args);
     });
+    state.titleBar();
     state.statusBar();
     state.sidebar();
     const auto* viewport = ImGui::GetMainViewport();
@@ -3127,6 +3264,7 @@ void AppUi::frame()
     }
     ImGui::End();
     state.dialogs();
+    state.updateDialog();
     if (state.assistantPane) state.assistantPane->drawConfirmation();
     state.detachedWindows();
 }

@@ -1,14 +1,20 @@
 [CmdletBinding()]
 param(
     [string]$OutputDir,
+    [string]$BuildDir,
+    [string]$Version,
     [string]$CyUISource,
     [string]$CyMCPSDKSource,
     [string]$CyHWInfoSource,
+    [string]$CurlRoot,
+    [string]$CurlSource,
     [switch]$Offline,
     [switch]$Checks
 )
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
+if (-not $Version) { $Version = (Get-Content -LiteralPath (Join-Path $PSScriptRoot 'APP_VERSION') -Raw).Trim() }
+if ($Version -notmatch '^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$') { throw 'Version SemVer invalide.' }
 if (-not $OutputDir) { $OutputDir = Join-Path $root 'dist-native' }
 $OutputDir = [IO.Path]::GetFullPath($OutputDir)
 if (-not $CyUISource) {
@@ -17,11 +23,14 @@ if (-not $CyUISource) {
     $vendoredCyUI = Join-Path $root 'third_party/CyUI'
     if (Test-Path -LiteralPath (Join-Path $localCyUI 'src/modules/DocumentViews.cpp')) {
         $actual = & git -c "safe.directory=$($localCyUI.Replace('\','/'))" -C $localCyUI rev-parse HEAD
-        if ($LASTEXITCODE -eq 0 -and $actual.Trim() -eq $revision) {
+        if ($LASTEXITCODE -ne 0) { throw 'Lecture de la révision locale CyUI impossible.' }
+        $changes = & git -c "safe.directory=$($localCyUI.Replace('\','/'))" -C $localCyUI status --porcelain --untracked-files=normal
+        if ($LASTEXITCODE -ne 0) { throw 'Lecture du dépôt CyUI impossible.' }
+        if ($actual.Trim() -eq $revision -and -not $changes) {
             $CyUISource = $localCyUI
         } else {
             $snapshot = Join-Path $root "artifacts/cyui-$revision"
-            if (-not (Test-Path -LiteralPath (Join-Path $snapshot 'CMakeLists.txt'))) {
+            if (-not (Test-Path -LiteralPath (Join-Path $snapshot 'REVISION'))) {
                 New-Item -ItemType Directory -Force (Join-Path $root 'artifacts') | Out-Null
                 $archive = Join-Path $root "artifacts/cyui-$revision.zip"
                 & git -c "safe.directory=$($localCyUI.Replace('\','/'))" -C $localCyUI archive --format=zip "--output=$archive" $revision
@@ -60,6 +69,19 @@ if (-not $CyMCPSDKSource) {
     }
 }
 $CyMCPSDKSource = [IO.Path]::GetFullPath($CyMCPSDKSource)
+if (-not $CurlRoot) {
+    $staticCurl = Join-Path $root 'artifacts/curl-mt-x64'
+    if (-not $CurlSource) {
+        $sdkCurlSource = Join-Path $CyMCPSDKSource '.tools/curl/curl-8.23.0'
+        if (Test-Path -LiteralPath (Join-Path $sdkCurlSource 'CMakeLists.txt')) { $CurlSource = $sdkCurlSource }
+    }
+    if (-not (Test-Path -LiteralPath (Join-Path $staticCurl 'lib/cmake/CURL/CURLConfig.cmake')) -and $CurlSource) {
+        & (Join-Path $PSScriptRoot 'Build-Curl.ps1') -Source $CurlSource -InstallDir $staticCurl
+    }
+    if (Test-Path -LiteralPath (Join-Path $staticCurl 'lib/cmake/CURL/CURLConfig.cmake')) {
+        $CurlRoot = $staticCurl
+    }
+}
 if (-not $CyHWInfoSource) {
     $localHWInfo = [IO.Path]::GetFullPath((Join-Path $root '../CyHWInfo'))
     $revision = (Get-Content -LiteralPath (Join-Path $PSScriptRoot 'CYHWINFO_REVISION') -Raw).Trim()
@@ -114,7 +136,7 @@ $ninja = Join-Path $vs 'Common7/IDE/CommonExtensions/Microsoft/CMake/Ninja/ninja
 foreach ($tool in @($vcvars, $cmake, $ninja)) {
     if (-not (Test-Path -LiteralPath $tool)) { throw "Outil de compilation introuvable : $tool" }
 }
-$build = Join-Path $PSScriptRoot 'build-ninja'
+$build = if ($BuildDir) { [IO.Path]::GetFullPath($BuildDir) } else { Join-Path $PSScriptRoot 'build-ninja' }
 New-Item -ItemType Directory -Force $build | Out-Null
 if ($Offline) {
     $env:NUGET_PACKAGES = Join-Path $root 'artifacts/nuget-packages'
@@ -122,17 +144,26 @@ if ($Offline) {
     $env:RestoreIgnoreFailedSources = 'true'
 }
 $configure = '"{0}" -S "{1}" -B "{2}" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_MAKE_PROGRAM="{3}" -DCYUI_ROOT="{4}" -DCYMCP_SOURCE_DIR="{5}" -DCYHWINFO_SOURCE_DIR="{6}"' -f $cmake, $PSScriptRoot, $build, $ninja, $CyUISource, $CyMCPSDKSource, $CyHWInfoSource
+$configure += ' -DCYWINTASK_VERSION="{0}"' -f $Version
+if ($CurlRoot) {
+    $configure += ' -DCURL_ROOT="{0}" -DCURL_DIR="{0}/lib/cmake/CURL"' -f ([IO.Path]::GetFullPath($CurlRoot))
+}
 $compile = '"{0}" --build "{1}" --config Release -j 4' -f $cmake, $build
-$buildLog = Join-Path $build 'build-script.log'
+$runId = [Guid]::NewGuid().ToString('N')
+$buildLog = Join-Path $build "build-script-$runId.log"
 & cmd.exe /d /c ('call "{0}" >nul && {1} && {2}' -f $vcvars, $configure, $compile) *> $buildLog
 if ($LASTEXITCODE -ne 0) {
-    Get-Content -LiteralPath $buildLog -Tail 80
+    Select-String -LiteralPath $buildLog -Pattern 'error [CL]|fatal error|FAILED:|CMake Error|ninja:' | Select-Object -Last 20
     throw 'Compilation Dear ImGui en échec.'
 }
 Write-Output 'Frontal Dear ImGui compilé.'
 
 $bridgeProject = Join-Path $root 'Bridge/CyWinTask.Bridge.csproj'
 $restore = @('restore', $bridgeProject, '-r', 'win-x64', '-p:RuntimeFrameworkVersion=8.0.31')
+$bridgeIntermediate = Join-Path $build 'bridge/obj/'
+$bridgeBin = Join-Path $build 'bridge/bin/'
+$bridgePaths = @("-p:BaseIntermediateOutputPath=$bridgeIntermediate", "-p:BaseOutputPath=$bridgeBin")
+$restore += $bridgePaths
 if ($Offline) {
     $packages = Join-Path $root 'artifacts/nuget-packages'
     $restore += "-p:RestorePackagesPath=$packages"
@@ -150,22 +181,37 @@ if ($Offline) {
 if ($LASTEXITCODE -ne 0) { throw 'Restauration .NET en échec.' }
 $bridgeOutput = Join-Path $OutputDir 'bridge'
 New-Item -ItemType Directory -Force $OutputDir, $bridgeOutput | Out-Null
-& dotnet publish $bridgeProject -c Release -r win-x64 --self-contained true --no-restore -o $bridgeOutput '-p:RuntimeFrameworkVersion=8.0.31' '-p:DebugType=None' '-p:DebugSymbols=false'
+& dotnet publish $bridgeProject -c Release -r win-x64 --self-contained true --no-restore -o $bridgeOutput @bridgePaths '-p:RuntimeFrameworkVersion=8.0.31' '-p:DebugType=None' '-p:DebugSymbols=false'
 if ($LASTEXITCODE -ne 0) { throw 'Publication du collecteur en échec.' }
 Copy-Item -LiteralPath (Join-Path $build 'CyWinTask.exe') -Destination $OutputDir -Force
 Copy-Item -LiteralPath (Join-Path $build 'CyWinTaskCli.exe') -Destination $OutputDir -Force
 $sensorRuntime = Join-Path $OutputDir 'cyhwinfo-lhm'
 New-Item -ItemType Directory -Force $sensorRuntime | Out-Null
 Copy-Item -Path (Join-Path $build 'cyhwinfo-lhm/*') -Destination $sensorRuntime -Recurse -Force
-& dotnet publish (Join-Path $CyHWInfoSource 'src/lhm_bridge/CyHWInfo.SensorBridge.csproj') `
-    --configuration Release --no-self-contained --no-restore --output $sensorRuntime `
-    "-p:BaseIntermediateOutputPath=$build/cyhwinfo/lhm_bridge/obj/" `
-    "-p:BaseOutputPath=$build/cyhwinfo/lhm_bridge/bin/" `
+$sensorProject = Join-Path $CyHWInfoSource 'src/lhm_bridge/CyHWInfo.SensorBridge.csproj'
+$sensorBuild = Join-Path $build 'cyhwinfo/lhm_portable'
+New-Item -ItemType Directory -Force $sensorBuild | Out-Null
+if (-not (Test-Path -LiteralPath (Join-Path $sensorBuild 'packages.lock.json'))) {
+    Copy-Item -LiteralPath (Join-Path $CyHWInfoSource 'src/lhm_bridge/packages.lock.json') -Destination $sensorBuild
+}
+& dotnet restore $sensorProject -r win-x64 '-p:SelfContained=true' `
+    '-p:RuntimeFrameworkVersion=8.0.31' `
+    "-p:NuGetLockFilePath=$sensorBuild/packages.lock.json" `
+    "-p:BaseIntermediateOutputPath=$sensorBuild/obj/" `
+    "-p:BaseOutputPath=$sensorBuild/bin/"
+if ($LASTEXITCODE -ne 0) { throw 'Restauration du runtime portable de capteurs en échec.' }
+& dotnet publish $sensorProject `
+    --configuration Release --runtime win-x64 --self-contained true --no-restore --output $sensorRuntime `
+    '-p:RuntimeFrameworkVersion=8.0.31' `
+    "-p:NuGetLockFilePath=$sensorBuild/packages.lock.json" `
+    "-p:BaseIntermediateOutputPath=$sensorBuild/obj/" `
+    "-p:BaseOutputPath=$sensorBuild/bin/" `
     '-p:RestoreLockedMode=true' '-p:DebugType=None' '-p:DebugSymbols=false'
 if ($LASTEXITCODE -ne 0) { throw 'Publication du pont de capteurs CyHWInfo en échec.' }
 Get-ChildItem -LiteralPath $sensorRuntime -Filter '*.pdb' -File -Recurse |
     Remove-Item -Force
 Copy-Item -LiteralPath (Join-Path $root 'LICENSE') -Destination (Join-Path $OutputDir 'LICENSE.txt') -Force
+& (Join-Path $root '.CyDocBuild/Copy-Documentation.ps1') -Destination $OutputDir
 $licenseDir = Join-Path $OutputDir 'licenses'
 New-Item -ItemType Directory -Force $licenseDir | Out-Null
 Copy-Item -LiteralPath (Join-Path $CyUISource 'LICENSE') -Destination (Join-Path $licenseDir 'CyUI.txt') -Force
@@ -176,6 +222,7 @@ Copy-Item -LiteralPath (Join-Path $CyHWInfoSource 'LICENSE') -Destination (Join-
 Copy-Item -LiteralPath (Join-Path $CyHWInfoSource 'THIRD-PARTY-NOTICES.txt') -Destination (Join-Path $licenseDir 'CyHWInfo-Third-Party-Notices.txt') -Force
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'third_party/hwinfo/LICENSE') -Destination (Join-Path $licenseDir 'hwinfo.txt') -Force
 Copy-Item -LiteralPath (Join-Path $CyMCPSDKSource 'THIRD_PARTY_NOTICES.md') -Destination (Join-Path $licenseDir 'CyMCPSDK-Third-Party-Notices.md') -Force
+Copy-Item -LiteralPath (Join-Path $CyMCPSDKSource 'third_party/curl/COPYING') -Destination (Join-Path $licenseDir 'curl.txt') -Force
 Copy-Item -LiteralPath (Join-Path $CyMCPSDKSource 'third_party/nlohmann/LICENSE.MIT') -Destination (Join-Path $licenseDir 'nlohmann-json.txt') -Force
 Copy-Item -LiteralPath (Join-Path $CyMCPSDKSource 'third_party/httplib/LICENSE') -Destination (Join-Path $licenseDir 'cpp-httplib.txt') -Force
 Copy-Item -LiteralPath (Join-Path $CyMCPSDKSource 'third_party/picosha2/LICENSE') -Destination (Join-Path $licenseDir 'PicoSHA2.txt') -Force
@@ -194,7 +241,7 @@ New-Item -ItemType Directory -Force $stbLicenses | Out-Null
 Get-ChildItem -LiteralPath (Join-Path $CyUISource 'third_party/imgui') -Filter 'imstb_*.h' -File |
     Copy-Item -Destination $stbLicenses -Force
 
-$assets = Get-Content (Join-Path $root 'Bridge/obj/project.assets.json') -Raw | ConvertFrom-Json
+$assets = Get-Content (Join-Path $bridgeIntermediate 'project.assets.json') -Raw | ConvertFrom-Json
 $packageRoots = @($assets.packageFolders.PSObject.Properties.Name)
 $needed = @('microsoft.netcore.app.runtime.win-x64/8.0.31')
 $needed += @($assets.libraries.PSObject.Properties | Where-Object { $_.Value.type -eq 'package' } | ForEach-Object Name)
@@ -230,19 +277,24 @@ foreach ($entry in ($needed | Select-Object -Unique)) {
 }
 Get-Item (Join-Path $OutputDir 'CyWinTask.exe'), (Join-Path $OutputDir 'CyWinTaskCli.exe'), (Join-Path $bridgeOutput 'CyWinTask.Bridge.exe')
 if ($Checks) {
-    $testBuild = '"{0}" --build "{1}" --target CyWinTaskAssistantChecks CyWinTaskUiChecks CyWinTaskConsoleChecks CyWinTaskHardwareChecks CyWinTaskSensorChecks -j 4' -f $cmake, $build
-    & cmd.exe /d /c ('call "{0}" >nul && {1}' -f $vcvars, $testBuild) *> $buildLog
+    $checksLog = Join-Path $build "checks-$runId.log"
+    $testBuild = '"{0}" --build "{1}" --target CyWinTaskAssistantChecks CyWinTaskUiChecks CyWinTaskMcpChecks CyWinTaskSdkDiscoveryChecks CyWinTaskUpdateChecks CyWinTaskConsoleChecks CyWinTaskHardwareChecks CyWinTaskSensorChecks -j 4' -f $cmake, $build
+    & cmd.exe /d /c ('call "{0}" >nul && {1}' -f $vcvars, $testBuild) *> $checksLog
     if ($LASTEXITCODE -ne 0) {
-        Get-Content -LiteralPath $buildLog -Tail 80
+        Select-String -LiteralPath $checksLog -Pattern 'error [CL]|fatal error|FAILED:|CMake Error|ninja:' | Select-Object -Last 20
         throw 'Compilation des contrôles Assistant en échec.'
     }
-    foreach ($testName in @('CyWinTaskAssistantChecks.exe', 'CyWinTaskUiChecks.exe', 'CyWinTaskConsoleChecks.exe', 'CyWinTaskHardwareChecks.exe', 'CyWinTaskSensorChecks.exe')) {
+    foreach ($testName in @('CyWinTaskAssistantChecks.exe', 'CyWinTaskUiChecks.exe', 'CyWinTaskMcpChecks.exe', 'CyWinTaskSdkDiscoveryChecks.exe', 'CyWinTaskUpdateChecks.exe', 'CyWinTaskConsoleChecks.exe', 'CyWinTaskHardwareChecks.exe', 'CyWinTaskSensorChecks.exe')) {
         $testExecutable = Join-Path $OutputDir $testName
         Copy-Item -LiteralPath (Join-Path $build $testName) -Destination $testExecutable -Force
+        $previousNoProxy = $env:NO_PROXY
         try {
+            # Discovery fixtures are loopback-only, independent of the maintainer's proxy.
+            if ($testName -eq 'CyWinTaskSdkDiscoveryChecks.exe') { $env:NO_PROXY = "127.0.0.1,localhost,$previousNoProxy" }
             & $testExecutable
             if ($LASTEXITCODE -ne 0) { throw "Contrôles $testName en échec." }
         } finally {
+            $env:NO_PROXY = $previousNoProxy
             Remove-Item -LiteralPath $testExecutable -Force
         }
     }

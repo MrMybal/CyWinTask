@@ -30,7 +30,11 @@ def inspect(path,data):
         texts.append(b'\n'.join(s[::2] for s in re.findall(rb'(?:[\x20-\x7e]\x00){6,}',data)))
     for rule,pattern in [('Windows user profile path',PROFILE_PATH),('local project path',LOCAL_PROJECT),('private key',PRIVATE_KEY)]:
         if any(pattern.search(t) for t in texts):issues.append(rule)
-    if data.startswith(b'MZ') and NATIVE_SOURCE.search(data):issues.append('native diagnostic source path')
+    # These literals are necessary for a match. Avoid expensive regex searches
+    # through large runtime binaries that cannot contain such a source path.
+    source_markers = (b'/Source/', b'\\Source\\', b'/Source\\', b'\\Source/')
+    if data.startswith(b'MZ') and any(marker in data for marker in source_markers) and NATIVE_SOURCE.search(data):
+        issues.append('native diagnostic source path')
     return issues
 
 def main():

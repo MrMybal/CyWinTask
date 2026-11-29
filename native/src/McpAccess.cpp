@@ -1,10 +1,42 @@
 #include "McpAccess.h"
+#include "AppPaths.h"
+#include "TaskService.h"
 #include <windows.h>
 #include <fstream>
 #include <stdexcept>
 #include <string>
 
 namespace mcp_access {
+std::unique_ptr<cymcp::LocalHttpServer> makeHttpServer(
+    TaskService& tasks, cymcp::LocalAccessProfile profile, std::string sdkToken)
+{
+    using namespace cymcp;
+    const auto access = local_access_settings(profile);
+    if (sdkToken.empty()) {
+        if (access.require_token)
+            throw Error("AuthenticationRequired", "The MCP profile requires a token");
+        sdkToken = random_token();
+    }
+    auto controlled = std::make_shared<McpServer>(*tasks.registry(), "CyWinTask");
+    auto active = access.control_operations ? controlled
+        : std::make_shared<McpServer>(*tasks.unrestrictedRegistry(), "CyWinTask");
+    LocalMcpEndpoint endpoint;
+    endpoint.name = "CyWinTask";
+    endpoint.version = version;
+    endpoint.requires_token = [required = access.require_token] { return required; };
+    endpoint.handler = [active, unrestricted = !access.control_operations]
+        (const Json& request, const CallContext& context) {
+            auto call = context;
+            if (unrestricted) call.principal = unrestrictedMcpPrincipal;
+            return active->handle(request, call);
+        };
+    return std::make_unique<LocalHttpServer>(std::move(sdkToken),
+        [controlled, registry = tasks.registry()](const Json& request, const CallContext& context) {
+            if (!request.contains("jsonrpc")) return dispatch_app(*registry, request, context);
+            return controlled->handle(request, context);
+        }, 4, provider_message_limit, std::move(endpoint));
+}
+
 const Option& option(cymcp::LocalAccessProfile profile)
 {
     for (const auto& entry : options) if (entry.profile == profile) return entry;
@@ -32,9 +64,7 @@ std::filesystem::path configPath()
     wchar_t value[32768] {};
     DWORD count = GetEnvironmentVariableW(L"CYWINTASK_MCP_CONFIG", value, 32768);
     if (count > 0 && count < 32768) return value;
-    count = GetEnvironmentVariableW(L"LOCALAPPDATA", value, 32768);
-    if (count == 0 || count >= 32768) throw cymcp::Error("Unavailable", "LOCALAPPDATA unavailable");
-    return std::filesystem::path(value) / L"CyWinTask" / L"mcp-access.json";
+    return app_paths::directory("config") / L"mcp-access.json";
 }
 
 cymcp::LocalAccessProfile load(const std::filesystem::path& path)

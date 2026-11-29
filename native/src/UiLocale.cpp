@@ -1,4 +1,5 @@
 #include "UiLocale.h"
+#include "AppPaths.h"
 
 #include <windows.h>
 
@@ -190,6 +191,12 @@ std::string replaceFirst(std::string value, std::string_view from, std::string_v
 
 void load()
 {
+    if (app_paths::portable()) {
+        const auto settings = app_paths::uiSettings();
+        const auto found = settings.find("french");
+        useFrench = found != settings.end() && found->is_number_integer() && found->get<int>() == 1;
+        return;
+    }
     DWORD value {};
     DWORD size = sizeof(value);
     useFrench = RegGetValueW(HKEY_CURRENT_USER, keyName, valueName, RRF_RT_REG_DWORD,
@@ -202,6 +209,7 @@ void setFrench(bool value)
 {
     if (useFrench == value) return;
     useFrench = value;
+    if (app_paths::portable()) { app_paths::saveUiSetting("french", value ? 1 : 0); return; }
     HKEY key {};
     if (RegCreateKeyExW(HKEY_CURRENT_USER, keyName, 0, nullptr, 0, KEY_SET_VALUE,
         nullptr, &key, nullptr) == ERROR_SUCCESS) {

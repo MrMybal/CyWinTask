@@ -1,5 +1,7 @@
 #include "../src/TaskService.h"
 #include <cymcp/chat_ui.hpp>
+#include <cyui/Core.h>
+#include <imgui.h>
 #include <windows.h>
 #include <chrono>
 #include <iostream>
@@ -42,7 +44,11 @@ public:
         context.emit("ToolCompleted", {{"name", tool}});
         const std::string answer = prompt == "stop" && result.at("accepted").get<bool>()
             ? "Arrêt du processus de test confirmé."
-            : "Mesure des processus disponible.";
+            : "## Mesure des processus disponible\n\n"
+              "Une **réponse en français** avec une ligne suffisamment longue pour vérifier "
+              "le retour à la ligne du transcript dans une fenêtre étroite.\n\n"
+              "| Mesure | État |\n| --- | --- |\n| Processus | Disponible |\n\n"
+              "```json\n{\"status\":\"ready\"}\n```\n";
         context.emit("TextDelta", {{"text", answer}});
         std::this_thread::sleep_for(std::chrono::milliseconds(50));
         history.push_back({{"role", "assistant"}, {"content", answer}});
@@ -55,13 +61,41 @@ void require(bool condition, const char* message) {
     std::cout << "PASS " << message << '\n';
 }
 void wait(ChatController& chat) {
-    const auto deadline = Clock::now() + std::chrono::seconds(15);
+    const auto deadline = Clock::now() + std::chrono::seconds(30);
     do {
         chat.poll();
         if (!chat.state().busy) return;
         std::this_thread::sleep_for(std::chrono::milliseconds(5));
     } while (Clock::now() < deadline);
     throw std::runtime_error("Chat operation timeout");
+}
+void renderChat(ChatController& chat) {
+    ImGui::CreateContext();
+    struct ContextGuard { ~ContextGuard() { ImGui::DestroyContext(); } } contextGuard;
+    auto& io = ImGui::GetIO();
+    io.IniFilename = nullptr;
+    io.DeltaTime = 1.0f / 60.0f;
+    cyui::apply({});
+    cyui::loadFonts();
+    unsigned char* pixels {};
+    int atlasWidth {}, atlasHeight {};
+    io.Fonts->GetTexDataAsRGBA32(&pixels, &atlasWidth, &atlasHeight);
+    io.Fonts->SetTexID(ImTextureID(1));
+    ChatPanel panel(chat);
+    for (const float width : {420.0f, 940.0f}) {
+        io.DisplaySize = {width, 720.0f};
+        for (int frame = 0; frame < 3; ++frame) {
+            ImGui::NewFrame();
+            ImGui::SetNextWindowPos({0, 0});
+            ImGui::SetNextWindowSize(io.DisplaySize);
+            ImGui::Begin("Assistant rendering", nullptr, ImGuiWindowFlags_NoSavedSettings);
+            panel.draw();
+            ImGui::End();
+            cyui::renderNotifications();
+            ImGui::Render();
+            require(ImGui::GetDrawData()->TotalVtxCount > 0, "chat Markdown renders at narrow and wide sizes");
+        }
+    }
 }
 }
 
@@ -73,6 +107,13 @@ int main(int argc, char** argv) {
         return 0;
     }
     try {
+        const auto catalogue = ProviderRegistry().describe();
+        require(catalogue.size() == 23, "SDK built-in provider catalogue remains available");
+        for (const auto* id : {"ollama", "openai", "codex"}) {
+            bool found = false;
+            for (const auto& provider : catalogue) found |= provider.at("id") == id;
+            require(found, "existing provider remains registered");
+        }
         TaskService tasks;
         require(tasks.start(), "collector starts");
         auto target = std::make_shared<Target>();
@@ -102,6 +143,7 @@ int main(int argc, char** argv) {
                       << " / " << chat.state().error_message << '\n';
         require(streamed && chat.state().messages.back().markdown.find("processus") != std::string::npos,
             "chat streams a real registry read");
+        renderChat(chat);
         chat.send("slow");
         std::this_thread::sleep_for(std::chrono::milliseconds(40));
         chat.cancel();

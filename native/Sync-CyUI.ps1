@@ -7,10 +7,23 @@ $revision = (Get-Content -LiteralPath (Join-Path $PSScriptRoot 'CYUI_REVISION') 
 $local = [IO.Path]::GetFullPath((Join-Path $root '../CyImgui_Interface'))
 if (Test-Path -LiteralPath (Join-Path $local 'src/modules/DocumentViews.cpp')) {
     $actual = & git -c "safe.directory=$($local.Replace('\','/'))" -C $local rev-parse HEAD
-    if ($LASTEXITCODE -ne 0 -or $actual.Trim() -ne $revision) {
-        throw 'La copie locale de CyUI ne correspond pas à native/CYUI_REVISION.'
+    if ($LASTEXITCODE -ne 0) { throw 'Lecture de la révision locale CyUI impossible.' }
+    $changes = & git -c "safe.directory=$($local.Replace('\','/'))" -C $local status --porcelain --untracked-files=normal
+    if ($LASTEXITCODE -ne 0) { throw 'Lecture du dépôt CyUI impossible.' }
+    if ($actual.Trim() -eq $revision -and -not $changes) {
+        Write-Output "CyUI local prêt : $revision"
+        return
     }
-    Write-Output "CyUI local prêt : $revision"
+    $snapshot = Join-Path $root "artifacts/cyui-$revision"
+    if (-not (Test-Path -LiteralPath (Join-Path $snapshot 'REVISION'))) {
+        New-Item -ItemType Directory -Force (Join-Path $root 'artifacts') | Out-Null
+        $archive = Join-Path $root "artifacts/cyui-$revision.zip"
+        & git -c "safe.directory=$($local.Replace('\','/'))" -C $local archive --format=zip "--output=$archive" $revision
+        if ($LASTEXITCODE -ne 0) { throw "Révision CyUI $revision introuvable localement." }
+        Expand-Archive -LiteralPath $archive -DestinationPath $snapshot -Force
+        Set-Content -LiteralPath (Join-Path $snapshot 'REVISION') -Value $revision
+    }
+    Write-Output "CyUI prêt : $snapshot ($revision). Le checkout partagé est conservé."
     return
 }
 $source = 'https://github.com/MrMybal/CyUI.git'

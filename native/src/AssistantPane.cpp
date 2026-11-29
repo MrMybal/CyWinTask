@@ -1,5 +1,6 @@
 #include "AssistantPane.h"
 #include "McpAccess.h"
+#include "AppPaths.h"
 #include "UiLocale.h"
 #include "TaskService.h"
 #include "UiBridge.h"
@@ -58,7 +59,6 @@ struct AssistantPane::State {
     Json providerCatalogue = providers->describe();
     ChatController chat{providers};
     ChatPanel panel{chat, chatPanelOptions()};
-    std::unique_ptr<McpServer> mcp;
     std::unique_ptr<LocalHttpServer> http;
     std::future<std::vector<DiscoveredConnection>> discovery;
     std::vector<DiscoveredConnection> detected;
@@ -174,7 +174,6 @@ struct AssistantPane::State {
     {
         if (http) http->stop();
         http.reset();
-        mcp.reset();
         token.clear();
         port = 0;
     }
@@ -193,17 +192,7 @@ struct AssistantPane::State {
                 token = configured;
             } else token = random_token();
         }
-        mcp = std::make_unique<McpServer>(
-            *(access.control_operations ? tasks.registry() : tasks.unrestrictedRegistry()), "CyWinTask");
-        auto endpoint = [this, unrestricted = !access.control_operations]
-            (const Json& request, const CallContext& context) {
-                auto call = context;
-                if (unrestricted) call.principal = unrestrictedMcpPrincipal;
-                return mcp->handle(request, call);
-            };
-        auto server = access.require_token
-            ? std::make_unique<LocalHttpServer>(token, endpoint)
-            : std::make_unique<LocalHttpServer>(LocalHttpServer::UnauthenticatedLoopback{}, endpoint);
+        auto server = mcp_access::makeHttpServer(tasks, accessProfile, token);
         port = server->start(requestedPort);
         http = std::move(server);
     }
@@ -244,10 +233,7 @@ struct AssistantPane::State {
             if (const char* key = std::getenv(variable.c_str())) connection.provider.api_key = key;
         }
         if (saveHistory) {
-            wchar_t folder[32768] {};
-            const DWORD count = GetEnvironmentVariableW(L"LOCALAPPDATA", folder, 32768);
-            if (count == 0 || count >= 32768) throw Error("Unavailable", "LOCALAPPDATA indisponible");
-            connection.history_directory = std::filesystem::path(folder) / L"CyWinTask" / L"chat";
+            connection.history_directory = app_paths::directory("data");
             connection.history_id = "assistant";
             connection.restore = restoreHistory;
         }

@@ -1,75 +1,108 @@
 [CmdletBinding()]
 param(
-    [ValidatePattern('^\d+\.\d+\.\d+$')]
-    [string]$Version = '0.11.0',
-    [string]$InnoCompiler,
-    [switch]$Offline
+    [string]$Version,
+    [string]$CyInstallerDir,
+    [string]$AppDir,
+    [string]$BuildDir,
+    [string]$ReleaseDir,
+    [string]$Previous,
+    [string]$Changelog,
+    [switch]$Offline,
+    [switch]$Checks,
+    [switch]$NoWebSetup
 )
 $ErrorActionPreference = 'Stop'
 $projectRoot = Split-Path $PSScriptRoot -Parent
-if (-not $InnoCompiler) {
-    $candidates = @(
-        (Join-Path $projectRoot 'artifacts/tools/inno/ISCC.exe'),
-        "${env:ProgramFiles(x86)}/Inno Setup 6/ISCC.exe",
-        "$env:LOCALAPPDATA/Programs/Inno Setup 6/ISCC.exe"
-    )
-    $InnoCompiler = $candidates | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
-    if (-not $InnoCompiler) {
-        $command = Get-Command ISCC.exe -ErrorAction SilentlyContinue
-        if ($command) { $InnoCompiler = $command.Source }
-    }
+if (-not $Version) { $Version = (Get-Content (Join-Path $projectRoot 'native/APP_VERSION') -Raw).Trim() }
+if ($Version -notmatch '^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$') { throw 'Version SemVer invalide.' }
+if (-not $CyInstallerDir) {
+    & python (Join-Path $PSScriptRoot 'Sync-CyInstaller.py')
+    if ($LASTEXITCODE -ne 0) { throw 'CyInstaller download/verification failed.' }
+    $CyInstallerDir = Join-Path $projectRoot 'artifacts/tools/CyInstaller'
 }
-if (-not $InnoCompiler -or -not (Test-Path -LiteralPath $InnoCompiler)) {
-    throw 'Installer Inno Setup 6 ou fournir -InnoCompiler avec le chemin de ISCC.exe.'
+$CyInstallerDir = [IO.Path]::GetFullPath($CyInstallerDir)
+$engine = Join-Path $CyInstallerDir 'cyinstall.exe'
+$enginePin = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'CyInstaller-source.json') -Raw | ConvertFrom-Json
+foreach ($name in @('cyinstall.exe', 'cyinstall-ui.exe')) {
+    if (-not (Test-Path -LiteralPath (Join-Path $CyInstallerDir $name))) { throw "Moteur CyInstaller manquant : $name" }
+    if ((Get-FileHash -LiteralPath (Join-Path $CyInstallerDir $name) -Algorithm SHA256).Hash -ne $enginePin.files.$name) { throw "CyInstaller SHA-256 mismatch: $name" }
 }
-& (Join-Path $PSScriptRoot 'Build-Icon.ps1')
-$releaseDir = Join-Path $projectRoot "artifacts/releases/$Version"
-$publishDir = Join-Path $projectRoot ('artifacts/staging/' + [guid]::NewGuid().ToString('N'))
-New-Item -ItemType Directory -Force $releaseDir, $publishDir | Out-Null
-& (Join-Path $projectRoot 'native/Build-Native.ps1') -OutputDir $publishDir -Offline:$Offline
-if ($LASTEXITCODE -ne 0) { throw 'Compilation native en échec.' }
-Copy-Item -LiteralPath (Join-Path $projectRoot 'README.md') -Destination $publishDir
-Copy-Item -LiteralPath (Join-Path $projectRoot 'README.fr.md') -Destination $publishDir
-Copy-Item -LiteralPath (Join-Path $projectRoot 'VERSION.md') -Destination $publishDir
-Copy-Item -LiteralPath (Join-Path $projectRoot 'VERSION.fr.md') -Destination $publishDir
-Copy-Item -LiteralPath (Join-Path $projectRoot 'LICENSE') -Destination $publishDir
-$imageDir = Join-Path $publishDir 'docs/screenshots'
-$guideDir = Join-Path $publishDir 'docs'
-$logoDir = Join-Path $publishDir 'Assets'
-$nativeDir = Join-Path $publishDir 'native'
-New-Item -ItemType Directory -Force $imageDir, $guideDir, $logoDir, $nativeDir | Out-Null
-Copy-Item -LiteralPath (Join-Path $projectRoot 'docs/CyMCPSDK.fr.md') -Destination $guideDir
-Copy-Item -LiteralPath (Join-Path $projectRoot 'docs/Hardware.fr.md') -Destination $guideDir
-Copy-Item -LiteralPath (Join-Path $projectRoot 'docs/screenshots/processes.png') -Destination $imageDir
-Copy-Item -LiteralPath (Join-Path $projectRoot 'docs/screenshots/performance.png') -Destination $imageDir
-Copy-Item -LiteralPath (Join-Path $projectRoot 'Assets/cywintask-logo-transparent.png') -Destination $logoDir
-Copy-Item -LiteralPath (Join-Path $projectRoot 'native/CYUI_REVISION') -Destination $nativeDir
-Copy-Item -LiteralPath (Join-Path $projectRoot 'native/CYMCP_REVISION') -Destination $nativeDir
-Copy-Item -LiteralPath (Join-Path $projectRoot 'native/CYHWINFO_REVISION') -Destination $nativeDir
+$engineVersion = & $engine --version
+if ($LASTEXITCODE -ne 0 -or $engineVersion.Trim() -ne '0.1.0') { throw 'CyInstaller 0.1.0 est requis.' }
+$manifest = Join-Path $projectRoot '.cyinstaller/cyinstaller.json'
+$manifestData = Get-Content -LiteralPath $manifest -Raw | ConvertFrom-Json
+if ($manifestData.signing.mode -ne 'github') { throw 'This release builder requires explicit signing.mode=github.' }
+& $engine --json manifest validate $manifest
+if ($LASTEXITCODE -ne 0) { throw 'Manifeste CyInstaller invalide.' }
+if (-not $Changelog) { $Changelog = Join-Path $projectRoot 'CHANGELOG.md' }
+if ($Previous -and -not (Test-Path -LiteralPath $Previous)) { throw 'Manifeste précédent introuvable.' }
+if (-not $ReleaseDir) { $ReleaseDir = Join-Path $projectRoot "artifacts/releases/$Version-cyinstaller" }
+$ReleaseDir = [IO.Path]::GetFullPath($ReleaseDir)
+if ((Test-Path -LiteralPath $ReleaseDir) -and @(Get-ChildItem -Force -LiteralPath $ReleaseDir).Count) {
+    throw 'Le dossier de release doit être vide ; une release existante ne sera pas écrasée.'
+}
+$stage = Join-Path $projectRoot ('artifacts/staging/' + [Guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Force $stage | Out-Null
+if ($AppDir) {
+    $AppDir = [IO.Path]::GetFullPath($AppDir)
+    Copy-Item -Path (Join-Path $AppDir '*') -Destination $stage -Recurse -Force
+} else {
+    & (Join-Path $projectRoot 'native/Build-Native.ps1') -Version $Version -OutputDir $stage -BuildDir $BuildDir -Offline:$Offline -Checks:$Checks
+    if ($LASTEXITCODE -ne 0) { throw 'Compilation native en échec.' }
+}
+if ((Get-Item -LiteralPath (Join-Path $stage 'CyWinTask.exe')).VersionInfo.ProductVersion -ne $Version) {
+    throw 'La version du programme compilé ne correspond pas à la release demandée.'
+}
+foreach ($name in @('_cyinstall', '_hooks')) {
+    if (Test-Path -LiteralPath (Join-Path $stage $name)) { throw "Le payload doit laisser $name au moteur." }
+}
+if (Get-ChildItem -LiteralPath $stage -Recurse -File | Where-Object { $_.Name -match 'Checks\.exe$|\.pdb$|\.key$|mcp-access\.json$' }) {
+    throw 'Le payload contient un fichier de test, une configuration locale ou un secret.'
+}
+foreach ($name in @('README.md','README.fr.md','VERSION.md','VERSION.fr.md','CHANGELOG.md','LICENSE')) {
+    Copy-Item -LiteralPath (Join-Path $projectRoot $name) -Destination $stage
+}
+& (Join-Path $projectRoot '.CyDocBuild/Copy-Documentation.ps1') -Destination $stage
+foreach ($folder in @('docs', 'native', 'Assets', 'licenses/CyInstaller')) {
+    New-Item -ItemType Directory -Force (Join-Path $stage $folder) | Out-Null
+}
+foreach ($name in @('CyMCPSDK.md', 'CyMCPSDK.fr.md', 'CyInstaller.md', 'CyInstaller.fr.md', 'Hardware.md', 'Hardware.fr.md')) {
+    Copy-Item -LiteralPath (Join-Path $projectRoot "docs/$name") -Destination (Join-Path $stage 'docs')
+}
+Copy-Item -LiteralPath (Join-Path $projectRoot 'docs/screenshots') -Destination (Join-Path $stage 'docs') -Recurse
+Copy-Item -LiteralPath (Join-Path $projectRoot 'Assets/cywintask-logo-transparent.png') -Destination (Join-Path $stage 'Assets')
+Copy-Item -LiteralPath (Join-Path $projectRoot 'Assets/cywintask.ico') -Destination (Join-Path $stage 'Assets')
+foreach ($name in @('CYUI_REVISION','CYMCP_REVISION','CYHWINFO_REVISION','APP_VERSION')) {
+    Copy-Item -LiteralPath (Join-Path $projectRoot "native/$name") -Destination (Join-Path $stage 'native')
+}
+Set-Content -LiteralPath (Join-Path $stage 'native/APP_VERSION') -Value $Version -Encoding ascii
+Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'CYINSTALLER_REVISION') -Destination (Join-Path $stage 'native')
+Copy-Item -Path (Join-Path $PSScriptRoot 'licenses/CyInstaller/*') -Destination (Join-Path $stage 'licenses/CyInstaller')
 @"
 CyWinTask $Version - Windows x64
 
-Interface Dear ImGui et CyUI ; collecteur .NET autonome inclus.
-Extraire TOUT le dossier ZIP, puis lancer CyWinTask.exe.
-CyWinTaskCli.exe permet l'accès CLI et MCP depuis un terminal ou une IA externe.
-Conserver les dossiers bridge et cyhwinfo-lhm à côté de l'exécutable.
-Les capteurs avancés demandent le runtime .NET 8 ; certains demandent le pilote signé PawnIO.
-Sources : https://github.com/MrMybal/CyWinTask
-Licences : voir LICENSE.txt et le dossier licenses.
-"@ | Set-Content (Join-Path $publishDir 'LIRE-MOI.txt') -Encoding utf8
-$unexpected = @(Get-ChildItem $publishDir -Recurse -File | Where-Object { $_.Name -match 'diagnostics\.json$|^preview.*\.png$|\.pdb$|\.pfx$|^\.env' })
-if ($unexpected.Count) { throw 'Fichiers locaux inattendus dans la publication.' }
-& python (Join-Path $projectRoot 'scripts/check-distribution-privacy.py') $publishDir
+Le setup CyInstaller installe l'application et son moteur de mise à jour.
+L'archive *-portable.zip est complète : extraire tout le dossier, puis lancer CyWinTask.exe.
+Les autres ZIP sont des payloads ou moteurs destinés au système de mise à jour.
+Conserver bridge et cyhwinfo-lhm à côté de l'exécutable.
+Le portable embarque son moteur _cyinstall et garde ses réglages/historiques dans UserData.
+The portable includes its updater and keeps its settings/history in UserData.
+Mises à jour : dépôt GitHub en HTTPS et SHA-256 ; aucune signature Ed25519.
+Les capteurs avancés utilisent le runtime .NET 8 et, selon le matériel, PawnIO.
+Licences : LICENSE.txt et licenses. Aide : Documentation/Documentation.html (English / Français).
+"@ | Set-Content -LiteralPath (Join-Path $stage 'LIRE-MOI.txt') -Encoding utf8
+& python (Join-Path $projectRoot 'scripts/check-distribution-privacy.py') $stage
 if ($LASTEXITCODE -ne 0) { throw 'Distribution privacy check failed.' }
-$zipPath = Join-Path $releaseDir "CyWinTask-$Version-win-x64-portable.zip"
-Compress-Archive -Path (Join-Path $publishDir '*') -DestinationPath $zipPath -CompressionLevel Optimal -Force
-& python (Join-Path $projectRoot 'scripts/check-distribution-privacy.py') $zipPath
-if ($LASTEXITCODE -ne 0) { throw 'ZIP privacy check failed.' }
-& $InnoCompiler "/DAppVersion=$Version" "/DPublishDir=$publishDir" "/DReleaseDir=$releaseDir" (Join-Path $PSScriptRoot 'CyWinTask.iss')
-if ($LASTEXITCODE -ne 0) { throw 'Compilation Inno Setup en échec.' }
-$setupPath = Join-Path $releaseDir "CyWinTask-$Version-win-x64-setup.exe"
-@($zipPath, $setupPath) | ForEach-Object {
-    $hash = Get-FileHash -LiteralPath $_ -Algorithm SHA256
-    '{0}  {1}' -f $hash.Hash.ToLowerInvariant(), (Split-Path $_ -Leaf)
-} | Set-Content (Join-Path $releaseDir 'SHA256SUMS.txt') -Encoding ascii
-Get-Item $zipPath, $setupPath, (Join-Path $releaseDir 'SHA256SUMS.txt')
+$releaseArgs = @('--json','release','--manifest',$manifest,'--changelog',$Changelog,'--app-dir',$stage,
+    '--version',$Version,'--out',$ReleaseDir,'--platform','win-x64')
+if ($Previous) { $releaseArgs += @('--previous', [IO.Path]::GetFullPath($Previous)) }
+if ($NoWebSetup) { $releaseArgs += '--no-websetup' }
+& $engine @releaseArgs
+if ($LASTEXITCODE -ne 0) { throw 'Production de la release CyInstaller en échec.' }
+& python (Join-Path $projectRoot 'scripts/check-distribution-privacy.py') (Join-Path $ReleaseDir "CyWinTask-$Version-win-x64.zip")
+if ($LASTEXITCODE -ne 0) { throw 'Payload privacy check failed.' }
+foreach ($name in @("CyWinTask-$Version-win-x64-portable.zip", "CyWinTask-$Version-win-x64-portable-payload.zip")) {
+    & python (Join-Path $projectRoot 'scripts/check-distribution-privacy.py') (Join-Path $ReleaseDir $name)
+    if ($LASTEXITCODE -ne 0) { throw 'Portable privacy check failed.' }
+}
+Get-ChildItem -LiteralPath $ReleaseDir -File | Select-Object Name,Length

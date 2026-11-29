@@ -1,10 +1,19 @@
-# CyWinTask 0.11.0
+# CyWinTask 0.12.0
 
-[Français](VERSION.fr.md) · [README](README.md) · [Release](https://github.com/MrMybal/CyWinTask/releases/tag/v0.11.0)
+[Français](VERSION.fr.md) · [README](README.md) · [Release](https://github.com/MrMybal/CyWinTask/releases/tag/v0.12.0)
 
-**Stage: in development.** This version includes the native Windows x64 application, its collector and the standalone CLI.
+**Stage: released.** This version includes the native Windows x64 application, its collector and the standalone CLI.
 
-## What changed in 0.11.0
+## What changed in 0.12.0
+
+- Integrated CyInstaller 0.1.0 for installation, GitHub HTTPS/SHA-256 updates, startup confirmation and rollback.
+- Added background update checks, an Updates button and `--check-updates`, using the installation's own engine.
+- Replaced the Inno Setup release builder with local CyInstaller packaging. Initial migration uses a separate stable directory and preserves existing settings and chat history.
+- Updated CyMCPSDK to 0.7.5 (`35d2d4f`), with public MCP advertisements and Free as the default while preserving explicit choices and protected `/v1` permissions.
+
+Updates use GitHub mode without Ed25519 signatures. Autonomous portables include their updater and keep data in UserData. Older signed experimental installations require a trusted reinstall, not an ordinary update that weakens trust. See the [CyInstaller integration guide](docs/CyInstaller.md).
+
+## Previously in 0.11.0
 
 - Replaced the crowded top bar with a CyUI sidebar, live resource meters and a compact icon mode for narrow windows.
 - Reworked Processes with a lighter table, clearer parent/child guides, load-tinted cells and a side inspector for identity, trust, properties and actions.
@@ -44,4 +53,4 @@
 - Application history, startup-program management and service management are not included yet. CyWinTask does not replace Windows Task Manager or its shortcuts.
 - Building from source requires access to the private CyUI, CyMCPSDK and CyHWInfo repositories; the published packages include their compiled components.
 
-See the [hardware guide](docs/Hardware.fr.md) and the [Assistant, CLI and MCP guide](docs/CyMCPSDK.fr.md). The [0.11.0 release](https://github.com/MrMybal/CyWinTask/releases/tag/v0.11.0) provides the installer, portable ZIP and SHA-256 checksums.
+See the [hardware guide](docs/Hardware.md) and the [Assistant, CLI and MCP guide](docs/CyMCPSDK.md). The [0.12.0 release](https://github.com/MrMybal/CyWinTask/releases/tag/v0.12.0) provides the installer, portable ZIP and SHA-256 checksums.

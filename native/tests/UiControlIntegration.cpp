@@ -14,8 +14,8 @@ int main()
 {
     try {
         using cymcp::LocalAccessProfile;
-        if (mcp_access::fromConfig(cymcp::Json::object()) != LocalAccessProfile::local_controlled ||
-            mcp_access::fromConfig({{"old_setting", true}}) != LocalAccessProfile::local_controlled ||
+        if (mcp_access::fromConfig(cymcp::Json::object()) != LocalAccessProfile::free ||
+            mcp_access::fromConfig({{"old_setting", true}}) != LocalAccessProfile::free ||
             mcp_access::fromConfig({{"access_profile", "free"}}) != LocalAccessProfile::free ||
             mcp_access::fromConfig({{"access_profile", "protected"}}) != LocalAccessProfile::protected_access ||
             mcp_access::fromConfig({{"access_profile", "local_controlled"}}) != LocalAccessProfile::local_controlled ||
@@ -27,18 +27,34 @@ int main()
             std::ofstream legacy(configPath);
             legacy << "{\"old_setting\":true}";
         }
-        if (mcp_access::load(configPath) != LocalAccessProfile::local_controlled)
-            throw std::runtime_error("Legacy MCP configuration was not migrated to Local controlled");
+        if (mcp_access::load(configPath) != LocalAccessProfile::free)
+            throw std::runtime_error("Legacy MCP configuration was not migrated to Free");
         {
             std::ifstream migrated(configPath);
             const auto contents = cymcp::Json::parse(migrated);
-            if (contents.at("access_profile") != "local_controlled" || contents.at("old_setting") != true)
+            if (contents.at("access_profile") != "free" || contents.at("old_setting") != true)
                 throw std::runtime_error("MCP migration did not preserve other configuration");
         }
-        mcp_access::save(configPath, LocalAccessProfile::protected_access);
-        if (mcp_access::load(configPath) != LocalAccessProfile::protected_access)
-            throw std::runtime_error("Explicit MCP profile was not preserved");
+        for (const auto& choice : mcp_access::options) {
+            mcp_access::save(configPath, choice.profile);
+            if (mcp_access::load(configPath) != choice.profile)
+                throw std::runtime_error("Explicit MCP profile was not preserved");
+            std::ifstream saved(configPath);
+            if (cymcp::Json::parse(saved).at("old_setting") != true)
+                throw std::runtime_error("Saving a profile lost another setting");
+        }
         std::filesystem::remove(configPath);
+        if (mcp_access::load(configPath) != LocalAccessProfile::free || std::filesystem::exists(configPath))
+            throw std::runtime_error("Missing configuration did not default to Free without a write");
+        for (const auto& invalid : {cymcp::Json{{"access_profile", "unknown"}},
+                                  cymcp::Json{{"access_profile", 3}}}) {
+            try {
+                mcp_access::fromConfig(invalid);
+                throw std::runtime_error("Invalid configuration silently became Free");
+            } catch (const cymcp::Error& error) {
+                if (error.code != "InvalidOptions") throw;
+            }
+        }
         TaskService service;
         auto bridge = std::make_shared<UiBridge>();
         registerUiOperations(service, bridge);

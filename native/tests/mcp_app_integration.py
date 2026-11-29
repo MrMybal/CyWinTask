@@ -12,7 +12,7 @@ import urllib.error
 import urllib.request
 
 root = pathlib.Path(__file__).resolve().parents[2]
-app = root / 'dist-native' / 'CyWinTask.exe'
+app = pathlib.Path(os.environ.get('CYWINTASK_TEST_DIST', root / 'dist-native')) / 'CyWinTask.exe'
 protocol = '2026-07-28'
 
 
@@ -63,6 +63,10 @@ def launch(config_path, profile=None, token=None):
         if process.poll() is not None: raise AssertionError('GUI exited before MCP started')
         try:
             rpc(url, None, token=token)
+            with urllib.request.urlopen(url.removesuffix('/mcp') + '/.well-known/cymcp', timeout=5) as response:
+                identity = json.load(response)
+            assert identity == {'name': 'CyWinTask', 'version': '0.7.5', 'protocol': 'mcp',
+                                'path': '/mcp', 'requiresToken': profile in ('protected', 'token_only')}
             return process, url
         except (urllib.error.URLError, TimeoutError):
             time.sleep(0.2)
@@ -83,14 +87,17 @@ with tempfile.TemporaryDirectory(prefix='cywintask-mcp-test-') as directory:
     try:
         assert not config_path.exists(), 'Missing profile should not create a file'
         assert 'process_count' in value(rpc(url, 'system.summary'))
-        denied = rpc(url, 'process.terminate', {'pid': 4, 'created': 1, 'confirm': True})['result']
-        assert denied.get('isError', False), 'Default GUI profile allowed an uncontrolled stop'
-        print('PASS real GUI default: Local controlled, tokenless read, stop denied')
+        rights = value(rpc(url, 'permissions.list'))
+        assert all(item['allowed'] for item in rights['items']), 'Default GUI profile is not Free'
+        assert value(rpc(url, 'ui.navigate', {'page': 'performance'}))['page'] == 'performance'
+        print('PASS real GUI default: Free, tokenless read and UI mutation')
     finally:
         gui.terminate()
         gui.wait(timeout=5)
-    gui, url = launch(config_path, profile='free')
+    config_path.write_text(json.dumps({'old_setting': True}), encoding='utf-8')
+    gui, url = launch(config_path)
     try:
+        assert json.loads(config_path.read_text()) == {'access_profile': 'free', 'old_setting': True}
         summary = value(rpc(url, 'system.summary'))
         assert 'process_count' in summary
         current = value(rpc(url, 'ui.state'))
@@ -123,6 +130,16 @@ with tempfile.TemporaryDirectory(prefix='cywintask-mcp-test-') as directory:
         gui.terminate()
         gui.wait(timeout=5)
 
+    gui, url = launch(config_path, profile='local_controlled')
+    try:
+        assert json.loads(config_path.read_text())['access_profile'] == 'local_controlled'
+        assert 'process_count' in value(rpc(url, 'system.summary'))
+        assert rpc(url, 'ui.navigate', {'page': 'performance'})['result'].get('isError', False)
+        print('PASS real GUI explicit Local controlled: preserved, tokenless read, mutation denied')
+    finally:
+        gui.terminate()
+        gui.wait(timeout=5)
+
     token = secrets.token_urlsafe(36)
     gui, url = launch(config_path, profile='protected', token=token)
     try:
@@ -135,6 +152,20 @@ with tempfile.TemporaryDirectory(prefix='cywintask-mcp-test-') as directory:
         denied = rpc(url, 'ui.navigate', {'page': 'performance'}, token=token)['result']
         assert denied.get('isError', False), 'Protected GUI accepted a forbidden mutation'
         print('PASS real GUI Protected: token required, read available, mutation controlled')
+    finally:
+        gui.terminate()
+        gui.wait(timeout=5)
+
+    gui, url = launch(config_path, profile='token_only', token=token)
+    try:
+        try:
+            rpc(url, None)
+            raise AssertionError('Token-only GUI accepted a missing token')
+        except urllib.error.HTTPError as error:
+            assert error.code == 401
+        assert all(item['allowed'] for item in value(rpc(url, 'permissions.list', token=token))['items'])
+        assert value(rpc(url, 'ui.navigate', {'page': 'performance'}, token=token))['page'] == 'performance'
+        print('PASS real GUI Token only: token required and UI mutation allowed')
     finally:
         gui.terminate()
         gui.wait(timeout=5)

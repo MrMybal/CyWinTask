@@ -280,7 +280,7 @@ bool TaskService::start()
 std::shared_ptr<const SystemSnapshot> TaskService::snapshot(const CallContext& context) const
 {
     std::unique_lock lock(mutex_);
-    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(20);
     while (!snapshot_ && error_.empty() && std::chrono::steady_clock::now() < deadline) {
         context.cancellation.check();
         changed_.wait_for(lock, std::chrono::milliseconds(50));
@@ -305,7 +305,8 @@ std::shared_ptr<const SystemSnapshot> TaskService::devicesSnapshot(const CallCon
         }
     };
     try {
-        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(8);
+        // Allow a bounded cold start of the PDH/GPU device inventory.
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(20);
         while (( !snapshot_ || snapshot_->unixMs <= baseline || snapshot_->devices.empty())
             && error_.empty() && std::chrono::steady_clock::now() < deadline) {
             context.cancellation.check();

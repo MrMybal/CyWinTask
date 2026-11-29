@@ -20,7 +20,7 @@ void help()
               << "  CyWinTaskCli.exe mcp [--allow-stop] [--allow-details]  (MCP over stdio)\n"
               << "  CyWinTaskCli.exe serve [PORT] [--profile free|local_controlled|token_only|protected] [--allow-stop] [--allow-details]\n"
               << "  CyWinTaskCli.exe remote URL list|describe NAME|invoke NAME '{JSON}'\n"
-              << "HTTP serve defaults to Local controlled: 127.0.0.1 address only, per-tool permissions.\n"
+              << "HTTP serve defaults to Free: 127.0.0.1 MCP without a token or extra permissions.\n"
               << "Free opens every registered operation to any local process without a token.\n"
               << "Token only and Protected require CYWINTASK_MCP_TOKEN (32+ characters).\n"
               << "In Local controlled and Protected, stopping a process requires --allow-stop,\n"
@@ -99,15 +99,8 @@ int main(int argc, char** argv)
         const char* rawToken = std::getenv("CYWINTASK_MCP_TOKEN");
         if (access.require_token && (!rawToken || std::string(rawToken).size() < 32))
             throw Error("AuthenticationRequired", "Set CYWINTASK_MCP_TOKEN to a random 32+ character token");
-        McpServer server(*(access.control_operations ? service.registry() : service.unrestrictedRegistry()), "CyWinTask");
-        auto endpoint = [&](const Json& request, const CallContext& context) {
-            auto call = context;
-            if (!access.control_operations) call.principal = unrestrictedMcpPrincipal;
-            return server.handle(request, call);
-        };
-        std::unique_ptr<LocalHttpServer> http = access.require_token
-            ? std::make_unique<LocalHttpServer>(rawToken, endpoint)
-            : std::make_unique<LocalHttpServer>(LocalHttpServer::UnauthenticatedLoopback{}, endpoint);
+        auto http = mcp_access::makeHttpServer(service, profile,
+            rawToken && std::string(rawToken).size() >= 32 ? rawToken : "");
         port = http->start(port);
         std::cerr << "MCP listening at http://127.0.0.1:" << port << "/mcp\n";
         std::signal(SIGINT, stop);

@@ -1,0 +1,41 @@
+{
+  "README.md": [
+    "## The application",
+    "## Features",
+    "## Installation",
+    "## Source, build and required libraries",
+    "## License",
+    "## References and links"
+  ],
+  "README.fr.md": [
+    "## L’application",
+    "## Fonctionnalités",
+    "## Installation",
+    "## Sources, compilation et bibliothèques nécessaires",
+    "## Licence",
+    "## Références et liens"
+  ],
+  "docs/Hardware.fr.md": [
+    "# Analyse matérielle dans CyWinTask 0.11.0",
+    "## Processus GPU",
+    "## Performance et capteurs"
+  ],
+  "docs/CyMCPSDK.fr.md": [
+    "# Assistant, CLI et MCP",
+    "## Compilation et versions",
+    "## Opérations communes",
+    "## Commandes de l'instance graphique",
+    "## Profils MCP locaux",
+    "## CLI autonome",
+    "## Chat intégré",
+    "## MCP externe",
+    "## Vérifications locales"
+  ],
+  "docs/CyInstaller.fr.md": [
+    "# Installation et mises à jour avec CyInstaller",
+    "## Installer et migrer",
+    "## Utiliser les mises à jour",
+    "## Construire et signer localement",
+    "## Vérification et récupération"
+  ]
+}

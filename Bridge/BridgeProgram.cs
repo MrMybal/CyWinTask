@@ -128,7 +128,11 @@ internal static class BridgeProgram
         using var sampler = new ProcessSampler();
         var metadata = new BridgeMetadata();
         PerformanceCollector? performance = null;
-        using var processGpu = new ProcessGpuCollector();
+        // Optional PDH counter initialization can be slow on a busy machine.
+        // Basic snapshots and process commands must remain available meanwhile.
+        Task<ProcessGpuCollector>? processGpu = null;
+        bool basicSnapshotSent = false;
+        bool performanceAttempted = false;
         long next = 0;
         try
         {
@@ -143,10 +147,14 @@ internal static class BridgeProgram
                         var snapshot = sampler.Collect();
                         lastSnapshot = snapshot;
                         var info = metadata.Collect(snapshot.Processes);
-                        var gpuUsage = processGpu.Collect(snapshot.Processes);
+                        if (basicSnapshotSent && (!performanceVisible || performanceAttempted))
+                            processGpu ??= Task.Run(() => new ProcessGpuCollector());
+                        var gpuUsage = processGpu?.IsCompletedSuccessfully == true
+                            ? processGpu.Result.Collect(snapshot.Processes) : null;
                         PerfSnapshot? perf = null;
                         if (performanceVisible)
                         {
+                            performanceAttempted = true;
                             try
                             {
                                 performance ??= new PerformanceCollector();
@@ -155,6 +163,7 @@ internal static class BridgeProgram
                             catch (Exception ex) { Error(ex.Message); }
                         }
                         SnapshotFrame(snapshot, info, gpuUsage, perf);
+                        basicSnapshotSent = true;
                     }
                     catch (Exception ex) { Error(ex.Message); }
                 }
@@ -162,7 +171,15 @@ internal static class BridgeProgram
             }
         }
         catch (IOException) { return 0; }
-        finally { performance?.Dispose(); }
+        finally
+        {
+            performance?.Dispose();
+            _ = processGpu?.ContinueWith(task =>
+            {
+                if (task.IsCompletedSuccessfully) task.Result.Dispose();
+                else _ = task.Exception;
+            }, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+        }
     }
 }
 

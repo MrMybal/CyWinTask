@@ -1,5 +1,15 @@
 cmake_minimum_required(VERSION 3.24)
 project(CyWinTaskNative LANGUAGES CXX RC)
+file(READ "${CMAKE_CURRENT_SOURCE_DIR}/APP_VERSION" CYWINTASK_DEFAULT_VERSION)
+string(STRIP "${CYWINTASK_DEFAULT_VERSION}" CYWINTASK_DEFAULT_VERSION)
+set(CYWINTASK_VERSION "${CYWINTASK_DEFAULT_VERSION}" CACHE STRING "Application SemVer")
+if(NOT CYWINTASK_VERSION MATCHES "^([0-9]+)\\.([0-9]+)\\.([0-9]+)([-+].*)?$")
+    message(FATAL_ERROR "Invalid CyWinTask version")
+endif()
+set(CYWINTASK_VERSION_MAJOR "${CMAKE_MATCH_1}")
+set(CYWINTASK_VERSION_MINOR "${CMAKE_MATCH_2}")
+set(CYWINTASK_VERSION_PATCH "${CMAKE_MATCH_3}")
+configure_file(src/AppVersion.h.in generated/AppVersion.h @ONLY)
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
@@ -30,6 +40,15 @@ else()
 endif()
 if(NOT CYUI_ACTUAL_REVISION STREQUAL CYUI_REQUIRED_REVISION)
     message(FATAL_ERROR "CyUI revision mismatch. Run native/Sync-CyUI.ps1 to use the pinned revision.")
+endif()
+if(NOT EXISTS "${CYUI_ROOT}/REVISION")
+    execute_process(COMMAND git -c "safe.directory=${CYUI_ROOT}" -C "${CYUI_ROOT}"
+        status --porcelain --untracked-files=normal
+        OUTPUT_VARIABLE CYUI_LOCAL_CHANGES OUTPUT_STRIP_TRAILING_WHITESPACE
+        RESULT_VARIABLE CYUI_STATUS_RESULT ERROR_QUIET)
+    if(NOT CYUI_STATUS_RESULT EQUAL 0 OR CYUI_LOCAL_CHANGES)
+        message(FATAL_ERROR "CyUI checkout has local changes. Use native/Build-Native.ps1 to build the pinned source snapshot.")
+    endif()
 endif()
 set(IMGUI_DIR "${CYUI_ROOT}/third_party/imgui")
 add_library(cywintask_imgui STATIC
@@ -119,19 +138,21 @@ add_subdirectory("${CYMCP_ROOT}" "${CMAKE_BINARY_DIR}/cymcp")
 # Localized MSVC /showIncludes output can leave Ninja with no header deps.
 # Keep the application's own headers as explicit object dependencies.
 file(GLOB CYWINTASK_HEADERS CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/*.h")
+list(APPEND CYWINTASK_HEADERS "${CMAKE_CURRENT_BINARY_DIR}/generated/AppVersion.h")
 set_source_files_properties(
-    src/main.cpp src/BridgeClient.cpp src/ProcessTrust.cpp src/AppUi.cpp
-    src/AssistantPane.cpp src/McpAccess.cpp src/TaskService.cpp src/UiBridge.cpp src/UiOperations.cpp
-    src/UiScale.cpp src/UiLocale.cpp src/UiKit.cpp src/ConsolePane.cpp src/SensorLog.cpp src/cli.cpp tests/AssistantIntegration.cpp tests/UiControlIntegration.cpp
+    src/main.cpp src/resources.rc src/BridgeClient.cpp src/ProcessTrust.cpp src/AppUi.cpp
+    src/AssistantPane.cpp src/McpAccess.cpp src/TaskService.cpp src/UiBridge.cpp src/UiOperations.cpp src/UpdateService.cpp
+    src/UiScale.cpp src/UiLocale.cpp src/UiKit.cpp src/ConsolePane.cpp src/SensorLog.cpp src/cli.cpp tests/AssistantIntegration.cpp tests/UiControlIntegration.cpp tests/McpIntegration.cpp
     tests/ConsoleIntegration.cpp tests/HardwareInventoryIntegration.cpp src/HardwareInventory.cpp
     PROPERTIES OBJECT_DEPENDS "${CYWINTASK_HEADERS}")
 
 add_executable(CyWinTask WIN32
     src/main.cpp src/BridgeClient.cpp src/ProcessTrust.cpp src/AppUi.cpp src/HardwareInventory.cpp src/AssistantPane.cpp src/McpAccess.cpp
-    src/TaskService.cpp src/UiBridge.cpp src/UiOperations.cpp src/UiScale.cpp src/UiLocale.cpp src/UiKit.cpp src/ConsolePane.cpp src/SensorLog.cpp src/resources.rc
+    src/TaskService.cpp src/UiBridge.cpp src/UiOperations.cpp src/UpdateService.cpp src/UiScale.cpp src/UiLocale.cpp src/UiKit.cpp src/ConsolePane.cpp src/SensorLog.cpp src/resources.rc
     "${IMGUI_DIR}/backends/imgui_impl_win32.cpp"
     "${IMGUI_DIR}/backends/imgui_impl_dx11.cpp")
 target_include_directories(CyWinTask PRIVATE "${IMGUI_DIR}" "${IMGUI_DIR}/backends")
+target_include_directories(CyWinTask PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")
 target_compile_options(CyWinTask PRIVATE /W4 /utf-8)
 target_compile_definitions(CyWinTask PRIVATE UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN)
 target_link_libraries(CyWinTask PRIVATE CyUI::Core CyUI::Plots CyMCP::ChatUI CyMCP::MCP CyHWInfo::Cpu CyHWInfo::Gpu CyHWInfo::GpuTelemetry CyHWInfo::GpuProcesses CyHWInfo::Memory CyHWInfo::Motherboard CyHWInfo::LibreHardwareMonitor CyHWInfo::UI d3d11 dxgi d3dcompiler dwmapi shell32 gdi32 user32 advapi32 wintrust comdlg32)
@@ -155,12 +176,29 @@ target_compile_options(CyWinTaskUiChecks PRIVATE /W4 /utf-8)
 target_compile_definitions(CyWinTaskUiChecks PRIVATE UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN)
 target_link_libraries(CyWinTaskUiChecks PRIVATE CyMCP::MCP)
 
+add_executable(CyWinTaskMcpChecks EXCLUDE_FROM_ALL
+    tests/McpIntegration.cpp src/McpAccess.cpp src/TaskService.cpp src/BridgeClient.cpp)
+target_compile_options(CyWinTaskMcpChecks PRIVATE /W4 /utf-8)
+target_compile_definitions(CyWinTaskMcpChecks PRIVATE UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN)
+target_link_libraries(CyWinTaskMcpChecks PRIVATE CyMCP::MCP)
+
+add_executable(CyWinTaskSdkDiscoveryChecks EXCLUDE_FROM_ALL "${CYMCP_ROOT}/tests/mcp_discovery_tests.cpp")
+target_include_directories(CyWinTaskSdkDiscoveryChecks SYSTEM PRIVATE "${CYMCP_ROOT}/third_party/httplib")
+target_compile_options(CyWinTaskSdkDiscoveryChecks PRIVATE /utf-8)
+target_compile_definitions(CyWinTaskSdkDiscoveryChecks PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
+target_link_libraries(CyWinTaskSdkDiscoveryChecks PRIVATE CyMCP::MCP)
+
+add_executable(CyWinTaskUpdateChecks EXCLUDE_FROM_ALL tests/UpdateIntegration.cpp src/UpdateService.cpp)
+target_compile_options(CyWinTaskUpdateChecks PRIVATE /W4 /utf-8)
+target_compile_definitions(CyWinTaskUpdateChecks PRIVATE UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN)
+target_link_libraries(CyWinTaskUpdateChecks PRIVATE CyMCP::Core shell32)
+
 add_executable(CyWinTaskConsoleChecks EXCLUDE_FROM_ALL
     tests/ConsoleIntegration.cpp src/ConsolePane.cpp src/SensorLog.cpp src/UiLocale.cpp src/UiKit.cpp)
 target_include_directories(CyWinTaskConsoleChecks PRIVATE "${IMGUI_DIR}")
 target_compile_options(CyWinTaskConsoleChecks PRIVATE /W4 /utf-8)
 target_compile_definitions(CyWinTaskConsoleChecks PRIVATE UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN)
-target_link_libraries(CyWinTaskConsoleChecks PRIVATE CyUI::Core advapi32 comdlg32)
+target_link_libraries(CyWinTaskConsoleChecks PRIVATE CyUI::Core CyMCP::Core advapi32 comdlg32)
 
 add_executable(CyWinTaskHardwareChecks EXCLUDE_FROM_ALL
     tests/HardwareInventoryIntegration.cpp src/HardwareInventory.cpp)

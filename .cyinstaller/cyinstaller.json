@@ -1,0 +1,42 @@
+{
+  "$schema": "https://raw.githubusercontent.com/MrMybal/CyInstaller/main/schema/cyinstaller.schema.json",
+  "schema_version": 1,
+  "app": {
+    "id": "mrmybal.cywintask",
+    "name": "CyWinTask",
+    "file_name": "CyWinTask",
+    "publisher": "CyberAlien",
+    "description": {"en": "Windows process and performance monitor", "fr": "Gestionnaire de processus et de performances Windows"},
+    "homepage": "https://github.com/MrMybal/CyWinTask",
+    "icon": "../Assets/cywintask.ico",
+    "license": "../LICENSE"
+  },
+  "source": {"github": "MrMybal/CyWinTask"},
+  "platforms": {"windows": {"archs": ["x64"], "min_os": "10.0.17763", "main_executable": "CyWinTask.exe"}},
+  "install": {
+    "scopes": ["user", "machine"],
+    "default_scope": "user",
+    "default_dir": {"user": "{programs}/CyWinTask-CyInstaller", "machine": "{programfiles}/CyWinTask-CyInstaller"},
+    "allow_custom_dir": true,
+    "launch_after_install": true
+  },
+  "paths": {
+    "config": "{localappdata}/CyWinTask",
+    "data": "{localappdata}/CyWinTask/chat",
+    "cache": "{localappdata}/CyWinTask/cache",
+    "logs": "{localappdata}/CyWinTask/logs"
+  },
+  "files": {"mutable": []},
+  "prerequisites": [],
+  "integration": {
+    "shortcuts": [
+      {"location": "start_menu", "name": "CyWinTask", "target": "{install_dir}/CyWinTask.exe"},
+      {"location": "desktop", "name": "CyWinTask", "target": "{install_dir}/CyWinTask.exe", "option": "desktop_shortcut"}
+    ]
+  },
+  "processes": {"close_strategy": "ask", "graceful_timeout_s": 20},
+  "update": {"channels": ["stable", "beta"], "default_channel": "stable", "check_interval_hours": 24,
+    "auto_download": false, "confirm_startup": true, "confirm_attempts": 3},
+  "portable": {"windows": true, "config": "UserData/config", "data": "UserData/data", "cache": "UserData/cache", "logs": "UserData/logs", "preserve": ["UserData"]},
+  "signing": {"mode": "github"}
+}

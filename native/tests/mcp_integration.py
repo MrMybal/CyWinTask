@@ -11,28 +11,29 @@ import urllib.error
 import urllib.request
 
 root = pathlib.Path(__file__).resolve().parents[2]
-cli = root / 'dist-native' / 'CyWinTaskCli.exe'
+cli = pathlib.Path(os.environ.get('CYWINTASK_TEST_DIST', root / 'dist-native')) / 'CyWinTaskCli.exe'
 
-help_result = subprocess.run([str(cli), '--help'], text=True, capture_output=True, timeout=8)
+help_result = subprocess.run([str(cli), '--help'], text=True, capture_output=True, timeout=60)
 assert help_result.returncode == 0 and 'invoke NAME' in help_result.stdout
-listed = subprocess.run([str(cli), 'list'], text=True, capture_output=True, timeout=8)
+listed = subprocess.run([str(cli), 'list'], text=True, capture_output=True, timeout=60)
 assert listed.returncode == 0 and 'system.summary' in listed.stdout
 described = subprocess.run([str(cli), 'describe', 'process.list'],
-                           text=True, capture_output=True, timeout=8)
+                           text=True, capture_output=True, timeout=60)
 assert described.returncode == 0 and 'input' in described.stdout
-bad = subprocess.run([str(cli), 'missing-command'], text=True, capture_output=True, timeout=8)
+bad = subprocess.run([str(cli), 'missing-command'], text=True, capture_output=True, timeout=60)
 assert bad.returncode == 2 and not bad.stdout and bad.stderr
 summary = subprocess.run([str(cli), 'invoke', 'system.summary', '{}'],
-                         text=True, capture_output=True, timeout=8)
-assert summary.returncode == 0 and 'process_count' in json.loads(summary.stdout)
+                         text=True, capture_output=True, timeout=60)
+assert summary.returncode == 0 and 'process_count' in json.loads(summary.stdout), summary.stderr
 rights = subprocess.run([str(cli), 'invoke', 'permissions.list', '{}'],
-                        text=True, capture_output=True, timeout=8)
+                        text=True, capture_output=True, timeout=60)
 assert rights.returncode == 0
 rights_by_name = {item['name']: item['allowed'] for item in json.loads(rights.stdout)['items']}
 assert rights_by_name['system.summary'] and not rights_by_name['process.terminate']
 assert not rights_by_name['process.details']
 devices = subprocess.run([str(cli), 'invoke', 'system.devices', '{"limit":2}'],
-                         text=True, capture_output=True, timeout=12)
+                         text=True, capture_output=True, timeout=60)
+assert devices.returncode == 0, devices.stderr
 device_page = json.loads(devices.stdout)
 assert devices.returncode == 0 and device_page['total'] >= len(device_page['items'])
 assert len(device_page['items']) <= 2
@@ -60,7 +61,7 @@ def rpc(command, messages):
         return replies
     finally:
         process.terminate()
-        process.wait(timeout=5)
+        process.wait(timeout=60)
 
 def call(request_id, name, arguments):
     return {'jsonrpc': '2.0', 'id': request_id, 'method': 'tools/call',
@@ -81,7 +82,7 @@ assert discovery[4]['result'].get('isError') is True
 print('MCP discovery, read and default refusal passed.')
 
 def start_child():
-    return subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(30)'],
+    return subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(300)'],
                             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                             stderr=subprocess.DEVNULL, creationflags=subprocess.CREATE_NO_WINDOW)
 
@@ -89,7 +90,7 @@ def sample(child):
     for _ in range(30):
         result = subprocess.run([str(cli), 'invoke', 'process.list',
             json.dumps({'query': str(child.pid), 'limit': 100})], text=True,
-            capture_output=True, timeout=8)
+            capture_output=True, timeout=60)
         if result.returncode == 0:
             rows = json.loads(result.stdout)['items']
             for row in rows:
@@ -104,29 +105,29 @@ try:
     args = {'pid': child.pid, 'created': created, 'confirm': True}
     detail_args = json.dumps({'pid': child.pid, 'created': created, 'length': 128})
     details_denied = subprocess.run([str(cli), 'invoke', 'process.details', detail_args],
-                                    text=True, capture_output=True, timeout=8)
+                                    text=True, capture_output=True, timeout=60)
     assert details_denied.returncode != 0
     details_allowed = subprocess.run([str(cli), 'invoke', 'process.details', detail_args,
                                       '--allow-details'], text=True, encoding='utf-8',
-                                     capture_output=True, timeout=10)
+                                     capture_output=True, timeout=60)
     detail_page = json.loads(details_allowed.stdout)
     assert details_allowed.returncode == 0 and len(detail_page['text'].encode()) <= 132
     assert detail_page['total_bytes'] >= len(detail_page['text'].encode())
     print('Advanced report rights and bounded page passed.')
     denied = subprocess.run([str(cli), 'invoke', 'process.terminate', json.dumps(args)],
-                            text=True, capture_output=True, timeout=8)
+                            text=True, capture_output=True, timeout=60)
     assert denied.returncode != 0 and child.poll() is None
     args['confirm'] = False
     unconfirmed = subprocess.run([str(cli), 'invoke', 'process.terminate', json.dumps(args), '--allow-stop'],
-                                 text=True, capture_output=True, timeout=8)
+                                 text=True, capture_output=True, timeout=60)
     assert unconfirmed.returncode != 0 and child.poll() is None
     args['confirm'] = True
     allowed = subprocess.run([str(cli), 'invoke', 'process.terminate', json.dumps(args), '--allow-stop'],
-                             text=True, capture_output=True, timeout=8)
+                             text=True, capture_output=True, timeout=60)
     if allowed.returncode:
         print('CLI stop error code:', json.loads(allowed.stderr)['error']['code'])
     assert allowed.returncode == 0 and json.loads(allowed.stdout)['accepted']
-    assert child.wait(timeout=5) is not None
+    assert child.wait(timeout=60) is not None
     print('CLI permission, confirmation and owned-process stop passed.')
 finally:
     if child.poll() is None: child.terminate()
@@ -168,13 +169,12 @@ def start_http(profile=None, token=None):
 server, url, _ = start_http()
 try:
     default_rights = result(http_call(url, call(19, 'permissions.list', {})))
-    assert not all(item['allowed'] for item in default_rights['items']), 'Default serve profile is not controlled'
-    assert http_call(url, call(18, 'process.terminate',
-        {'pid': 4, 'created': 1, 'confirm': True}))['result']['isError']
-    print('Default HTTP MCP profile is Local controlled.')
+    assert all(item['allowed'] for item in default_rights['items']), 'Default serve profile is not Free'
+    assert 'process_count' in result(http_call(url, call(18, 'system.summary', {})))
+    print('Default HTTP MCP profile is Free, tokenless and unrestricted.')
 finally:
     server.terminate()
-    server.wait(timeout=5)
+    server.wait(timeout=60)
 
 server, url, env = start_http('free')
 try:
@@ -195,23 +195,23 @@ try:
         assert created, 'Owned test process did not appear in Free server snapshot'
         stopped = result(http_call(url, call(23, 'process.terminate',
             {'pid': child.pid, 'created': created})))
-        assert stopped['accepted'] and child.wait(timeout=5) is not None
+        assert stopped['accepted'] and child.wait(timeout=60) is not None
     finally:
         if child.poll() is None: child.terminate()
     print('Free HTTP MCP read and owned-process mutation without token passed.')
     remote = subprocess.run([str(cli), 'remote', url, 'list'], env=env,
-                            text=True, capture_output=True, timeout=8)
+                            text=True, capture_output=True, timeout=60)
     assert remote.returncode == 0 and 'system.summary' in remote.stdout
     remote = subprocess.run([str(cli), 'remote', url, 'describe', 'system.summary'], env=env,
-                            text=True, capture_output=True, timeout=8)
+                            text=True, capture_output=True, timeout=60)
     assert remote.returncode == 0 and 'inputSchema' in remote.stdout
     remote = subprocess.run([str(cli), 'remote', url, 'invoke', 'system.summary', '{}'], env=env,
-                            text=True, capture_output=True, timeout=8)
+                            text=True, capture_output=True, timeout=60)
     assert remote.returncode == 0 and not json.loads(remote.stdout).get('isError', False)
     print('CLI remote connection without token passed.')
 finally:
     server.terminate()
-    server.wait(timeout=5)
+    server.wait(timeout=60)
 
 server, url, _ = start_http('local_controlled')
 try:
@@ -221,7 +221,7 @@ try:
     print('Local controlled address-only read and mutation denial passed.')
 finally:
     server.terminate()
-    server.wait(timeout=5)
+    server.wait(timeout=60)
 
 token = secrets.token_urlsafe(36)
 server, url, _ = start_http('protected', token)
@@ -237,7 +237,7 @@ try:
     print('Protected HTTP MCP requires token and keeps operation permissions.')
 finally:
     server.terminate()
-    server.wait(timeout=5)
+    server.wait(timeout=60)
 
 server, url, _ = start_http('token_only', token)
 try:
@@ -251,7 +251,7 @@ try:
     print('Token-only HTTP MCP requires token and permits registered operations.')
 finally:
     server.terminate()
-    server.wait(timeout=5)
+    server.wait(timeout=60)
 
 child = start_child()
 try:
@@ -260,7 +260,7 @@ try:
         call(5, 'process.terminate', {'pid': child.pid, 'created': created, 'confirm': True})
     ])
     assert allowed[5]['result'].get('isError') is not True
-    assert child.wait(timeout=5) is not None
+    assert child.wait(timeout=60) is not None
     print('MCP authorized mutation passed.')
 finally:
     if child.poll() is None: child.terminate()

@@ -35,6 +35,13 @@ class DistributionPrivacyTests(unittest.TestCase):
                 archive.writestr('runtime-diagnostics.json', '{"example": true}')
             self.assertFalse(self.check_silently(target))
 
+    def test_native_source_paths_with_both_slash_styles(self):
+        for before in ('/', '\\'):
+            for after in ('/', '\\'):
+                with self.subTest(before=before, after=after):
+                    embedded = f'D:/Build/vendor{before}Source{after}component.cpp'.encode() + b'\0'
+                    self.assertIn('native diagnostic source path', checker.privacy.inspect('sample.exe', b'MZ' + embedded))
+
     def test_zip_traversal(self):
         with tempfile.TemporaryDirectory() as tmp:
             target = pathlib.Path(tmp) / 'sample.zip'
