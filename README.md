@@ -54,7 +54,7 @@ The published application targets Windows x64. The installer is configured for W
 2. Run the installer, or extract the **entire** portable ZIP to a folder.
 3. Start `CyWinTask.exe`. For the portable build, keep `bridge`, `cyhwinfo-lhm`, `_cyinstall` and `CyInstallerUpdate.exe` beside it. Its data stay in `UserData`.
 
-The installer adds a Start menu shortcut and offers an optional desktop shortcut. CyWinTask does not replace Windows Task Manager or its keyboard shortcuts. See the [release and checksums](https://github.com/MrMybal/CyWinTask/releases/tag/v0.12.0).
+The installer proposes the normal `CyWinTask` folder in the existing per-scope parent and lets you choose another destination with the necessary permissions. Existing installations keep their recorded location. If the target is occupied, follow the [supported migration procedure](Documentation/Documentation.html#/en/updates/migration) before setup. The installer adds a Start menu shortcut and offers an optional desktop shortcut. CyWinTask does not replace Windows Task Manager or its keyboard shortcuts. See the [release and checksums](https://github.com/MrMybal/CyWinTask/releases/tag/v0.12.0).
 
 ## Source, build and required libraries
 

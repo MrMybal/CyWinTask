@@ -8,7 +8,7 @@
 
 - Intégration de CyInstaller 0.1.0 pour l'installation, les mises à jour GitHub HTTPS/SHA-256, la confirmation de démarrage et le retour arrière.
 - Ajout des recherches en arrière-plan, du bouton Mises à jour et de `--check-updates`, avec le moteur propre à l'installation.
-- Remplacement du packaging Inno Setup par CyInstaller en local. La première migration utilise un dossier stable distinct et conserve les réglages et l'historique.
+- Remplacement du packaging Inno Setup par CyInstaller en local. Les paquets corrigés proposent le dossier normal CyWinTask et permettent un emplacement personnalisé ; les chemins enregistrés, les réglages et l'historique existants sont conservés.
 - Passage à CyMCPSDK 0.7.5 (`35d2d4f`), avec annonce MCP publique et Free par défaut, en conservant les choix explicites et les droits protégés de `/v1`.
 
 Les mises à jour utilisent le mode GitHub sans signature Ed25519. Les portables autonomes embarquent leur updater et gardent les données dans UserData. Les anciennes installations expérimentales signées nécessitent une réinstallation de confiance, pas une mise à jour ordinaire affaiblissant la politique. Voir le [guide CyInstaller](docs/CyInstaller.fr.md).

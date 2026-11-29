@@ -8,7 +8,7 @@
 
 - Integrated CyInstaller 0.1.0 for installation, GitHub HTTPS/SHA-256 updates, startup confirmation and rollback.
 - Added background update checks, an Updates button and `--check-updates`, using the installation's own engine.
-- Replaced the Inno Setup release builder with local CyInstaller packaging. Initial migration uses a separate stable directory and preserves existing settings and chat history.
+- Replaced the Inno Setup release builder with local CyInstaller packaging. Corrected packages propose the normal CyWinTask folder and allow a custom destination; existing recorded paths, settings and chat history are preserved.
 - Updated CyMCPSDK to 0.7.5 (`35d2d4f`), with public MCP advertisements and Free as the default while preserving explicit choices and protected `/v1` permissions.
 
 Updates use GitHub mode without Ed25519 signatures. Autonomous portables include their updater and keep data in UserData. Older signed experimental installations require a trusted reinstall, not an ordinary update that weakens trust. See the [CyInstaller integration guide](docs/CyInstaller.md).

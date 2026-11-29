@@ -5,7 +5,7 @@ description: Comprendre la migration CyInstaller 0.12.0 et résoudre les erreurs
 section: Manuel
 parent: quickstart
 order: 120
-sourceRevision: 2
+sourceRevision: 3
 previous: tools
 next: troubleshooting
 ---
@@ -16,11 +16,13 @@ CyWinTask 0.12.0 introduit l’installation CyInstaller et les mises à jour por
 
 ## Migrer une ancienne installation {#migration}
 
-Le setup hors ligne propose le périmètre personnel ; le périmètre machine nécessite une élévation. La première installation utilise le dossier stable `CyWinTask-CyInstaller`, à côté du dossier historique `CyWinTask`. La destination initiale doit être vide.
+Le setup hors ligne propose le périmètre personnel dans `%LOCALAPPDATA%\Programs\CyWinTask` ; le périmètre machine propose `%ProgramFiles%\CyWinTask` et nécessite une élévation. Vous pouvez choisir un autre emplacement avec les permissions nécessaires. Le dossier final proposé porte toujours le nom `CyWinTask`. Une destination de première installation doit être vide.
 
-1. Fermez l’ancienne application et sauvegardez réglages et historique hors des deux dossiers du programme.
-2. Lancez le nouveau setup de confiance dans sa destination distincte.
-3. Vérifiez l’application et vos réglages avant de retirer l’ancienne installation Inno Setup avec son propre désinstalleur.
+1. Fermez l’ancienne application et sauvegardez réglages et historique hors des dossiers du programme. Vérifiez la restauration de la sauvegarde.
+2. Si une installation Inno Setup occupe la cible proposée, utilisez sa procédure vérifiée de désinstallation/migration en conservant les données, puis vérifiez que la cible est disponible. Faites-le avant de lancer le nouveau setup : ses hooks de migration ne peuvent pas vider une cible ancienne déjà occupée. Ne supprimez pas de fichiers utilisateur non identifiés et n’inventez pas de suffixe pour contourner le refus.
+3. Installez le nouveau setup de confiance dans le dossier normal ou une autre destination vide de votre choix, puis vérifiez l’application et vos réglages. Si l’ancienne installation se trouve ailleurs, vérifiez que son désinstalleur ne peut retirer la nouvelle destination ni les données partagées avant de la supprimer.
+
+Les premiers paquets 0.12.0 proposaient `CyWinTask-CyInstaller`. La correction du dossier par défaut ne déplace aucune installation gérée : son moteur continue d’utiliser le chemin, le périmètre et l’identité enregistrés. Vous pouvez la conserver à cet emplacement. Pour changer d’emplacement, sauvegardez les données, fermez l’application, désinstallez-la avec son propre moteur CyInstaller en **conservant config/data**, puis réinstallez le setup de confiance corrigé dans le même périmètre. Vérifiez la nouvelle copie avant de retirer les sauvegardes. Ne renommez jamais manuellement un dossier installé et ne réécrivez ni reçus ni chemins de registre. Le déplacement d’un portable suit la procédure distincte ci-dessous.
 
 Les copies installées conservent les réglages MCP dans `%LOCALAPPDATA%\CyWinTask`, le chat dans son sous-dossier `chat`, et la langue/le zoom dans `HKCU\Software\CyWinTask`. Les exports de capteurs restent aux emplacements choisis. Aucun hook de migration ne déplace ou ne supprime ces données.
 

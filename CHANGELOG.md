@@ -18,7 +18,7 @@
 - CyMCPSDK 0.7.5 at 35d2d4f, including local MCP discovery and public advertisements.
 - Free is the default local MCP profile; explicit profile choices and protected SDK access are preserved.
 - Existing configuration, chat history, UI language and zoom remain at their original locations.
-- First CyInstaller installations use a separate stable directory beside legacy Inno Setup installations.
+- Packaging correction: fresh installations use the real CyWinTask folder name, keep the existing per-scope parents and allow a custom destination. Existing recorded installation paths are preserved; the application binaries and version are unchanged.
 
 ## [0.11.0] - 2026-11-23
 

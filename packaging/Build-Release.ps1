@@ -31,6 +31,14 @@ $engineVersion = & $engine --version
 if ($LASTEXITCODE -ne 0 -or $engineVersion.Trim() -ne '0.1.0') { throw 'CyInstaller 0.1.0 est requis.' }
 $manifest = Join-Path $projectRoot '.cyinstaller/cyinstaller.json'
 $manifestData = Get-Content -LiteralPath $manifest -Raw | ConvertFrom-Json
+if ($manifestData.app.name -ne 'CyWinTask') { throw 'The product display name must remain CyWinTask.' }
+if ($manifestData.install.allow_custom_dir -ne $true) { throw 'The installer must allow a user-selected destination.' }
+if ($manifestData.install.default_dir) {
+    foreach ($entry in $manifestData.install.default_dir.PSObject.Properties) {
+        $folderName = $entry.Value.Replace('\', '/').TrimEnd('/').Split('/')[-1]
+        if ($folderName -notin @('CyWinTask', '{app.name}')) { throw 'Default installation folders must use the real application name.' }
+    }
+}
 if ($manifestData.signing.mode -ne 'github') { throw 'This release builder requires explicit signing.mode=github.' }
 & $engine --json manifest validate $manifest
 if ($LASTEXITCODE -ne 0) { throw 'Manifeste CyInstaller invalide.' }
@@ -69,7 +77,7 @@ foreach ($folder in @('docs', 'native', 'Assets', 'licenses/CyInstaller')) {
 foreach ($name in @('CyMCPSDK.md', 'CyMCPSDK.fr.md', 'CyInstaller.md', 'CyInstaller.fr.md', 'Hardware.md', 'Hardware.fr.md')) {
     Copy-Item -LiteralPath (Join-Path $projectRoot "docs/$name") -Destination (Join-Path $stage 'docs')
 }
-Copy-Item -LiteralPath (Join-Path $projectRoot 'docs/screenshots') -Destination (Join-Path $stage 'docs') -Recurse
+Copy-Item -LiteralPath (Join-Path $projectRoot 'docs/screenshots') -Destination (Join-Path $stage 'docs') -Recurse -Force
 Copy-Item -LiteralPath (Join-Path $projectRoot 'Assets/cywintask-logo-transparent.png') -Destination (Join-Path $stage 'Assets')
 Copy-Item -LiteralPath (Join-Path $projectRoot 'Assets/cywintask.ico') -Destination (Join-Path $stage 'Assets')
 foreach ($name in @('CYUI_REVISION','CYMCP_REVISION','CYHWINFO_REVISION','APP_VERSION')) {

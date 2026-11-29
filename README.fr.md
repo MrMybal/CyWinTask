@@ -54,7 +54,7 @@ L’application publiée cible Windows x64. L’installateur est configuré pour
 2. Lancer l’installateur ou extraire le ZIP portable **entièrement** dans un dossier.
 3. Démarrer `CyWinTask.exe`. Pour le portable, conserver `bridge`, `cyhwinfo-lhm`, `_cyinstall` et `CyInstallerUpdate.exe` à côté de l’exécutable. Ses données restent dans `UserData`.
 
-L’installateur ajoute un raccourci au menu Démarrer et propose un raccourci bureau. CyWinTask ne remplace pas le Gestionnaire de tâches Windows ni ses raccourcis clavier. Voir la [version publiée et ses sommes de contrôle](https://github.com/MrMybal/CyWinTask/releases/tag/v0.12.0).
+L’installateur propose le dossier normal `CyWinTask` dans le parent correspondant au périmètre et permet de choisir un autre emplacement avec les permissions nécessaires. Les installations existantes conservent leur chemin enregistré. Si la cible est occupée, suivre la [migration prise en charge](Documentation/Documentation.html#/fr/updates/migration) avant le setup. L’installateur ajoute un raccourci au menu Démarrer et propose un raccourci bureau. CyWinTask ne remplace pas le Gestionnaire de tâches Windows ni ses raccourcis clavier. Voir la [version publiée et ses sommes de contrôle](https://github.com/MrMybal/CyWinTask/releases/tag/v0.12.0).
 
 ## Sources, compilation et bibliothèques nécessaires
 

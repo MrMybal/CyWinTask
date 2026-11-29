@@ -6,7 +6,11 @@ CyWinTask 0.12.0 uses the official CyInstaller 0.1.0 release at `410d520f2f7298f
 
 ## Install and migrate
 
-The offline setup defaults to user scope; machine scope needs elevation. Initial migration from Inno Setup uses the stable `CyWinTask-CyInstaller` destination beside the historical installation. Close the old program, back up data, install in an empty destination and verify before removing the old installation with its own uninstaller.
+The offline setup defaults to `%LOCALAPPDATA%/Programs/CyWinTask` in user scope. Machine scope proposes `%ProgramFiles%/CyWinTask` and needs elevation. `install.default_dir` is omitted so the engine uses `{programs}/{app.name}` and `{programfiles}/{app.name}`; `install.allow_custom_dir:true` keeps other user-selected destinations available. The product name, shortcuts and uninstall display name remain **CyWinTask**. Internal identity and `_cyinstall` names stay unchanged.
+
+If the normal destination contains an Inno Setup installation, close it, back up data outside the program folder, run its verified uninstaller/migration procedure while keeping data, and confirm the destination is available before launching the new setup. Setup rejects occupied targets before legacy hooks. Do not add a suffix or overwrite unknown files to bypass this check.
+
+An already managed installation in the former `CyWinTask-CyInstaller` folder keeps its recorded location on updates; changing defaults does not relocate it. To relocate it, back up data, close it, use its own trusted engine to uninstall with `--clean --keep config,data --yes` in the existing scope, then reinstall the corrected trusted setup in that scope and verify the preserved data. Never rename installed folders or fabricate receipts/registry entries. Portable moves remain supported separately. These rules follow the current upstream [AGENTS.md](https://github.com/MrMybal/CyInstaller/blob/main/AGENTS.md) and [integration guide](https://github.com/MrMybal/CyInstaller/blob/main/Documentation/DocData/guides/CYINSTALLER-INTEGRATION.fr.md).
 
 Installed-copy MCP settings and chat remain in `%LOCALAPPDATA%/CyWinTask` and its `chat` folder. Language/zoom remain in `HKCU/Software/CyWinTask`. Exports remain at user-selected paths. Autonomous portables keep configuration, history, cache and logs inside their own `UserData`; UI settings are `UserData/config/ui.json`. A move of the entire closed portable folder keeps it independent of other copies. There is no automatic import or deletion of existing global settings.
 
@@ -36,6 +40,8 @@ python packaging/Sync-CyInstaller.py
 `CyInstaller-source.json` pins the official archive and executable SHA-256 values; the downloader and builder validate before executing the tools. Maintainer Git credentials may read the private engine repository, but never ship. The engine is Windows x64. This application has no Linux distribution.
 
 The builder compiles current sources and bundles both .NET runtimes. `-AppDir` may reuse only a matching version already built from those sources. Update `native/APP_VERSION`, project metadata, changelog and bilingual notes for future versions. A subsequent GitHub-mode release can use `-Previous` pointing at the previous GitHub-mode update.json. Do not feed an older Ed25519 update document to a trust downgrade.
+
+The 0.12.0 folder correction only repackages already validated binaries: use `./packaging/Build-Release.ps1 -AppDir dist-native -ReleaseDir artifacts/releases/0.12.0-corrected`. The application version stays 0.12.0; regenerated documentation/manifest assets and their hashes replace the incorrect release files as a coherent set.
 
 Publish the whole output: offline .exe, websetup .exe, user-facing `*-portable.zip`, updater `*-portable-payload.zip`, installed payload ZIP, engine ZIP, `cyinstaller.json`, `update.json` and `SHA256SUMS.txt`. The normal ZIP payload is not a complete first-use portable. Preserve the whole Documentation folder and all notices. No GitHub Actions is needed.
 

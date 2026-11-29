@@ -48,8 +48,8 @@ restored = work / 'restored-data'
 shutil.copytree(backup, restored)
 assert (restored / 'mcp-access.json').read_bytes() == originals[settings]
 assert (restored / 'chat/history.json').read_bytes() == originals[history]
-install = local / 'Programs' / 'CyWinTask-CyInstaller'
-legacy = local / 'Programs' / 'CyWinTask'
+install = local / 'Programs' / 'CyWinTask'
+legacy = work / 'legacy-installation'
 legacy.mkdir(parents=True)
 legacy_marker = legacy / 'legacy-program.txt'
 legacy_marker.write_text('previous installation remains separate', encoding='utf-8')
@@ -224,7 +224,7 @@ try:
 
     # CyInstaller 0.1.0 refuses a second scope for an already installed app id.
     # It must not silently move the existing installation or its data.
-    machine_dir = sandbox / 'ProgramFiles' / 'CyWinTask-CyInstaller'
+    machine_dir = sandbox / 'ProgramFiles' / 'CyWinTask'
     machine_app = machine_dir / 'CyWinTask.exe'
     code, _ = cli('--scope', 'machine', 'install', '--manifest', next_release / 'cyinstaller.json',
         '--payload', next_release / f'CyWinTask-{following}-win-x64.zip', '--version', following,

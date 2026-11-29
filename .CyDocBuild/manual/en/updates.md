@@ -5,7 +5,7 @@ description: Understand the 0.12.0 CyInstaller migration and recover from update
 section: Manual
 parent: quickstart
 order: 120
-revision: 2
+revision: 3
 previous: tools
 next: troubleshooting
 ---
@@ -16,11 +16,13 @@ CyWinTask 0.12.0 introduces CyInstaller installation and autonomous portable upd
 
 ## Migrate an older installation {#migration}
 
-The offline setup defaults to per-user scope; machine scope needs elevation. First installation uses the stable `CyWinTask-CyInstaller` directory beside the historical `CyWinTask` directory. An initial destination must be empty.
+The offline setup defaults to per-user scope in `%LOCALAPPDATA%\Programs\CyWinTask`; machine scope proposes `%ProgramFiles%\CyWinTask` and needs elevation. You can select another destination with the necessary permissions. The final default folder is always `CyWinTask`. An initial destination must be empty.
 
-1. Close the older application and back up settings/history outside both program directories.
-2. Run the trusted new setup in its separate destination.
-3. Verify the application and your settings before removing the older Inno Setup installation with its own uninstaller.
+1. Close the older application and back up settings/history outside the program directories. Verify that the backup can be restored.
+2. If an Inno Setup installation occupies the proposed target, use its verified uninstaller/migration procedure while preserving data, then confirm that the target is available. Do this before launching the new setup; setup cannot clear an occupied legacy target through migration hooks. Do not delete unidentified user files or invent a folder suffix to bypass the refusal.
+3. Install with the trusted new setup in the normal folder, or another empty destination you choose, and verify the application and saved settings. If a legacy installation is elsewhere, check its uninstaller cannot remove the new destination or shared data before removing it.
+
+Earlier 0.12.0 packages proposed `CyWinTask-CyInstaller`. Correcting the default does not move an existing managed installation: its engine continues to use its recorded path, scope and identity. You may keep using it there. To change its location, back up data, close the application, uninstall through that installation's own CyInstaller engine with **config/data kept**, then reinstall with the corrected trusted setup in the same scope. Verify the new copy before removing backups. Never rename an installed folder manually or rewrite receipts/registry paths. Portable relocation follows the separate procedure below.
 
 Installed copies keep MCP settings in `%LOCALAPPDATA%\CyWinTask`, chat history in its `chat` subfolder, and language/zoom in `HKCU\Software\CyWinTask`. Sensor exports remain at user-selected locations. No migration hook moves or deletes these data.
 

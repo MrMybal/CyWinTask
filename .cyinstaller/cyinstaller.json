@@ -16,7 +16,6 @@
   "install": {
     "scopes": ["user", "machine"],
     "default_scope": "user",
-    "default_dir": {"user": "{programs}/CyWinTask-CyInstaller", "machine": "{programfiles}/CyWinTask-CyInstaller"},
     "allow_custom_dir": true,
     "launch_after_install": true
   },
