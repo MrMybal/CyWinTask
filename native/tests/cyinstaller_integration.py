@@ -102,6 +102,21 @@ def wait_for(predicate, seconds=60):
     raise AssertionError('Timed out waiting for ' + getattr(predicate, '__name__', 'condition'))
 
 
+def applied_result(path):
+    # A self-relocating legacy launcher may remain attached to its relaunched GUI.
+    # Its final JSON result is the completion contract; never replay the update.
+    try:
+        for line in reversed(path.read_text(encoding='utf-8').splitlines()):
+            try: event = json.loads(line)
+            except ValueError: continue
+            if not isinstance(event, dict): continue
+            if event.get('type') == 'result':
+                assert event.get('code') == 0 and event.get('status') == 'ok', event
+                return event
+    except OSError: pass
+    return None
+
+
 user32 = ctypes.WinDLL('user32', use_last_error=True)
 kernel32 = ctypes.WinDLL('kernel32', use_last_error=True)
 kernel32.OpenProcess.restype = wintypes.HANDLE
@@ -303,7 +318,8 @@ try:
     check(apply.poll() is None and gui.poll() is None, 'update waits for the running application')
     close(app)
     gui.wait(timeout=60)
-    check(apply.wait(timeout=300) == 0, 'engine applies the update after graceful closure')
+    check(wait_for(lambda: applied_result(work / 'installed-apply.jsonl'), 300)['version'] == following,
+          'engine applies the update after graceful closure')
     state = wait_for(lambda: rpc(port, 'ui.state'), 45)
     check(state['app_version'] == following and state['updater']['updated_from'] == initial,
           'updated real GUI relaunches with --cy-updated-from')
@@ -391,12 +407,14 @@ try:
     time.sleep(0.7)
     check(apply.poll() is None, 'portable updater waits for normal application closure')
     close(portable_app); portable_gui.wait(timeout=60)
-    check(apply.wait(timeout=300) == 0, 'own portable engine applies its portable payload')
+    check(wait_for(lambda: applied_result(work / 'portable-apply.jsonl'), 300)['version'] == following,
+          'own portable engine applies its portable payload')
     state = wait_for(lambda: rpc(portable_port, 'ui.state'), 45)
     check(state['app_version'] == following and state['updater']['updated_from'] == initial,
           'portable relaunch has the new version and --cy-updated-from')
     wait_for(lambda: not (portable_a / '_cyinstall/state/startup.json').exists())
     close(portable_app); wait_for(lambda: not windows(portable_app))
+    check(apply.wait(timeout=60) == 0, 'portable relay exits after its relaunched application closes')
     check(json.loads((portable_a / 'UserData/data/history.json').read_text())['messages'] == ['portable-A'],
           'portable update preserves local history')
     check(json.loads((portable_a / 'UserData/config/mcp-access.json').read_text())['copy'] == 'portable-A',
