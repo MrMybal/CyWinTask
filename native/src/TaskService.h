@@ -1,6 +1,7 @@
 #pragma once
 
 #include "BridgeClient.h"
+#include "ToolIntegration.h"
 #include <cymcp/mcp.hpp>
 #include <atomic>
 #include <condition_variable>
@@ -28,11 +29,14 @@ public:
     bool stopAllowed() const { return isAllowed("process.terminate"); }
     std::shared_ptr<cymcp::Registry> registry() const { return registry_; }
     std::shared_ptr<cymcp::Registry> unrestrictedRegistry() const { return unrestrictedRegistry_; }
+    std::shared_ptr<ToolIntegration> toolIntegration(bool unrestricted = false) const;
     const std::string& startupError() const { return bridge_.startupError(); }
 private:
     BridgeClient bridge_;
     std::shared_ptr<cymcp::Registry> registry_;
     std::shared_ptr<cymcp::Registry> unrestrictedRegistry_;
+    mutable std::mutex gatewayMutex_;
+    mutable std::shared_ptr<ToolIntegration> controlledTools_, unrestrictedTools_;
     std::atomic_bool running_ {false};
     mutable std::mutex permissionMutex_;
     std::map<std::string, bool> grants_;

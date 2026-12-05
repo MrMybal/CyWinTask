@@ -23,6 +23,8 @@ def available_port():
 
 
 def rpc(url, name, arguments=None, token=None, request_id=1):
+    if name is not None and not name.startswith('cy_'):
+        name, arguments = 'cy_tools_call', {'name': name, 'arguments': arguments or {}}
     method = 'server/discover' if name is None else 'tools/call'
     params = {} if name is None else {'name': name, 'arguments': arguments or {}}
     params['_meta'] = {
@@ -65,7 +67,7 @@ def launch(config_path, profile=None, token=None):
             rpc(url, None, token=token)
             with urllib.request.urlopen(url.removesuffix('/mcp') + '/.well-known/cymcp', timeout=5) as response:
                 identity = json.load(response)
-            assert identity == {'name': 'CyWinTask', 'version': '0.7.5', 'protocol': 'mcp',
+            assert identity == {'name': 'CyWinTask', 'version': '0.8.0', 'protocol': 'mcp',
                                 'path': '/mcp', 'requiresToken': profile in ('protected', 'token_only')}
             return process, url
         except (urllib.error.URLError, TimeoutError):

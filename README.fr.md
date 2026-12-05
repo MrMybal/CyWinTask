@@ -1,14 +1,14 @@
 <p align="center"><img src="Assets/cywintask-logo-transparent.png" alt="Logo de CyWinTask" width="112"></p>
 <h1 align="center">CyWinTask</h1>
-<p align="center"><strong>Windows x64 · 0.12.0 · Disponible</strong></p>
-<p align="center"><a href="https://github.com/MrMybal/CyWinTask/releases/download/v0.12.0/CyWinTask-0.12.0-win-x64-setup.exe">Installateur</a> · <a href="https://github.com/MrMybal/CyWinTask/releases/download/v0.12.0/CyWinTask-0.12.0-win-x64-portable.zip">ZIP portable</a> · <a href="https://github.com/MrMybal/CyWinTask/releases/tag/v0.12.0">Notes de version</a></p>
+<p align="center"><strong>Windows x64 · 0.13.0 · Disponible</strong></p>
+<p align="center"><a href="https://github.com/MrMybal/CyWinTask/releases/download/v0.13.0/CyWinTask-0.13.0-win-x64-setup.exe">Installateur</a> · <a href="https://github.com/MrMybal/CyWinTask/releases/download/v0.13.0/CyWinTask-0.13.0-win-x64-portable.zip">ZIP portable</a> · <a href="https://github.com/MrMybal/CyWinTask/releases/tag/v0.13.0">Notes de version</a></p>
 <p align="center"><a href="README.md">English</a> · <a href="Documentation/Documentation.html#/fr/overview">Manuel utilisateur</a> · <a href="LICENSE">GNU AGPL v3.0</a> · <a href="https://github.com/MrMybal/CyWinTask/issues">Problèmes</a></p>
 
 CyWinTask est un gestionnaire de tâches Windows x64 pour inspecter les processus et suivre l’activité du système en temps réel. L’interface distribuée utilise Dear ImGui, CyUI et Direct3D 11 ; un collecteur .NET 8 séparé fournit les mesures Windows. CyMCPSDK assure l'intégration de l'Assistant et de MCP.
 
-> La version 0.12.0 inclut [CyInstaller](docs/CyInstaller.fr.md), les mises à jour portables autonomes et la vérification GitHub HTTPS/SHA-256 sans clé de signature.
+> La version 0.13.0 active Code Mode embarqué et la documentation à la demande, avec découverte différée, catégories et grep natif des résultats via CyMCPSDK 0.8.0. [Installation et mises à jour](docs/CyInstaller.fr.md) utilisent CyInstaller.
 
-> **VERSION DISPONIBLE · 0.12.0**
+> **VERSION DISPONIBLE · 0.13.0**
 >
 > La version native Windows est disponible pour les essais et l’analyse. Certaines fonctions du Gestionnaire de tâches restent à développer ; consulter les [notes de version et limites connues](VERSION.fr.md).
 
@@ -50,11 +50,11 @@ Le [guide matériel](Documentation/Documentation.html#/fr/hardware) détaille le
 
 L’application publiée cible Windows x64. L’installateur est configuré pour Windows 10 ou plus récent. Le collecteur de processus et le pont de capteurs avancés embarquent leurs runtimes .NET 8. Les mesures natives restent disponibles sans lui. Certains capteurs bas niveau demandent également le [pilote PawnIO signé](https://pawnio.eu/) ; son installation est explicite et peut demander une validation Windows.
 
-1. Télécharger l’[installateur 0.12.0](https://github.com/MrMybal/CyWinTask/releases/download/v0.12.0/CyWinTask-0.12.0-win-x64-setup.exe) ou le [ZIP portable](https://github.com/MrMybal/CyWinTask/releases/download/v0.12.0/CyWinTask-0.12.0-win-x64-portable.zip).
+1. Télécharger l’[installateur 0.13.0](https://github.com/MrMybal/CyWinTask/releases/download/v0.13.0/CyWinTask-0.13.0-win-x64-setup.exe) ou le [ZIP portable](https://github.com/MrMybal/CyWinTask/releases/download/v0.13.0/CyWinTask-0.13.0-win-x64-portable.zip).
 2. Lancer l’installateur ou extraire le ZIP portable **entièrement** dans un dossier.
 3. Démarrer `CyWinTask.exe`. Pour le portable, conserver `bridge`, `cyhwinfo-lhm`, `_cyinstall` et `CyInstallerUpdate.exe` à côté de l’exécutable. Ses données restent dans `UserData`.
 
-L’installateur propose le dossier normal `CyWinTask` dans le parent correspondant au périmètre et permet de choisir un autre emplacement avec les permissions nécessaires. Les installations existantes conservent leur chemin enregistré. Si la cible est occupée, suivre la [migration prise en charge](Documentation/Documentation.html#/fr/updates/migration) avant le setup. L’installateur ajoute un raccourci au menu Démarrer et propose un raccourci bureau. CyWinTask ne remplace pas le Gestionnaire de tâches Windows ni ses raccourcis clavier. Voir la [version publiée et ses sommes de contrôle](https://github.com/MrMybal/CyWinTask/releases/tag/v0.12.0).
+L’installateur propose le dossier normal `CyWinTask` dans le parent correspondant au périmètre et permet de choisir un autre emplacement avec les permissions nécessaires. Les installations existantes conservent leur chemin enregistré. Si la cible est occupée, suivre la [migration prise en charge](Documentation/Documentation.html#/fr/updates/migration) avant le setup. L’installateur ajoute un raccourci au menu Démarrer et propose un raccourci bureau. CyWinTask ne remplace pas le Gestionnaire de tâches Windows ni ses raccourcis clavier. Voir la [version publiée et ses sommes de contrôle](https://github.com/MrMybal/CyWinTask/releases/tag/v0.13.0).
 
 ## Sources, compilation et bibliothèques nécessaires
 
@@ -88,7 +88,9 @@ CyWinTask utilise la [licence publique générale GNU Affero v3.0](LICENSE). Les
 | --- | --- | --- |
 | [CyUI](https://github.com/MrMybal/CyUI) · sources 1.3.0 figées, dépôt privé | MIT ; `licenses/CyUI.txt` dans le téléchargement | Modules d’interface natifs Core, Plots et DocumentViews. |
 | [Dear ImGui](https://github.com/ocornut/imgui) · intégré à CyUI | [MIT](https://github.com/ocornut/imgui/blob/master/LICENSE.txt) ; `licenses/Dear-ImGui.txt` dans le téléchargement | Rendu de l’interface native. |
-| [CyMCPSDK](https://github.com/MrMybal/CyMCPSDK) · sources 0.7.5 figées (`35d2d4f`) | `licenses/CyMCPSDK.txt` dans le téléchargement | Assistant, registre d'outils, chat, découverte et serveur MCP. |
+| [CyMCPSDK](https://github.com/MrMybal/CyMCPSDK) · sources 0.8.0 figées (`721df76`) | `licenses/CyMCPSDK.txt` dans le téléchargement | Assistant, découverte différée, catégories, grep natif des résultats et MCP. |
+| QuickJS-NG 0.18.0 · Code Mode facultatif | `licenses/QuickJS-NG-MIT.txt` si activé | Chaînes d'API JavaScript dans le processus. |
+| CyInsightLib 0.1.1 · traces facultatives | `licenses/CyInsightLib-MIT.txt` si activé | Une session partagée appartenant à l'application. |
 | [CyHWInfo](https://github.com/MrMybal/CyHWInfo) · sources figées, dépôt privé | MIT ; `licenses/CyHWInfo.txt` dans le téléchargement | Inventaire CPU, GPU, mémoire et carte mère ; télémétrie GPU ; tableau des capteurs. |
 | [CyDoc](https://github.com/MrMybal/CyDoc/tree/9837f815cdaa67e3206f68e15d04f4700f040dbf) · 0.2.0 (`9837f81`) | MIT ; [notice du lecteur](Documentation/DocData/licenses/CyDoc.txt) | Lecteur documentaire bilingue hors ligne ; licence distincte de l’AGPL de l’application. |
 | [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor) · utilisé par CyHWInfo | MPL-2.0 ; notices dans `cyhwinfo-lhm/licenses/` | Capteurs CPU, carte mère et mémoire optionnels. |

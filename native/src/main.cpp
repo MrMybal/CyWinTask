@@ -1,4 +1,5 @@
 #include "AppUi.h"
+#include "AppTraceSession.h"
 #include "UiScale.h"
 #include "UiLocale.h"
 #include "WindowChrome.h"
@@ -220,6 +221,9 @@ void window_chrome::setHitTestMetrics(const float height, const float controlsWi
 
 int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int)
 {
+    AppTraceSession trace;
+    CYMCP_INSIGHT_THREAD_NAME("CyWinTask UI");
+    CYMCP_INSIGHT_SCOPE("CyWinTask/UI/Run");
     bool demoMode = false, performanceAtStart = false, assistantAtStart = false, performanceDetailsAtStart = false;
     std::string themeKey = "navy";
     cyui::Density density = cyui::Density::comfortable;

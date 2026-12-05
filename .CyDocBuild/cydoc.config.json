@@ -1,6 +1,6 @@
 {
   "name": "CyWinTask",
-  "version": "0.12.0",
+  "version": "0.13.0",
   "defaultLocale": "en",
   "locales": [
     { "code": "en", "label": "English" },

@@ -133,7 +133,9 @@ set(CYMCP_BUILD_CHAT_UI ON CACHE BOOL "" FORCE)
 set(CYMCP_BUILD_CHAT_APP OFF CACHE BOOL "" FORCE)
 set(CYMCP_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
 set(CYMCP_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+option(CYMCP_BUILD_CODE_MODE "Build embedded optional Code Mode" ON)
 add_subdirectory("${CYMCP_ROOT}" "${CMAKE_BINARY_DIR}/cymcp")
+include(cmake/ToolIntegration.cmake)
 
 # Localized MSVC /showIncludes output can leave Ninja with no header deps.
 # Keep the application's own headers as explicit object dependencies.
@@ -213,3 +215,12 @@ target_compile_definitions(CyWinTaskSensorChecks PRIVATE UNICODE _UNICODE NOMINM
 target_link_libraries(CyWinTaskSensorChecks PRIVATE CyHWInfo::Cpu CyHWInfo::Gpu
     CyHWInfo::GpuTelemetry CyHWInfo::GpuProcesses CyHWInfo::Memory CyHWInfo::Motherboard CyHWInfo::LibreHardwareMonitor)
 cyhwinfo_deploy_libre_hardware_monitor(CyWinTaskSensorChecks)
+
+foreach(target CyWinTask CyWinTaskCli CyWinTaskAssistantChecks CyWinTaskUiChecks CyWinTaskMcpChecks)
+    target_link_libraries(${target} PRIVATE cywintask_tools)
+    cymcp_insight_application(${target})
+endforeach()
+add_executable(CyWinTaskGatewayChecks EXCLUDE_FROM_ALL tests/GatewayIntegration.cpp)
+target_link_libraries(CyWinTaskGatewayChecks PRIVATE cywintask_tools)
+target_compile_options(CyWinTaskGatewayChecks PRIVATE $<$<CXX_COMPILER_ID:MSVC>:/utf-8>)
+cymcp_insight_application(CyWinTaskGatewayChecks)

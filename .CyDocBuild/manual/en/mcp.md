@@ -5,7 +5,7 @@ description: Choose an access profile and distinguish graphical, HTTP and stdio 
 section: Tools
 parent: assistant
 order: 90
-revision: 2
+revision: 4
 previous: cli
 next: operations
 ---
@@ -46,10 +46,60 @@ For an **independent HTTP collector**:
 
 ## Discovery and permissions {#discovery}
 
-`GET /.well-known/cymcp` is public in all four profiles. It identifies `CyWinTask`, SDK server version `0.7.5`, protocol `mcp`, path `/mcp` and whether a token is required; it contains no token or tool catalog. CyMCPHub can discover it. CyWinTask scans no ports.
+`GET /.well-known/cymcp` is public in all four profiles. It identifies `CyWinTask`, SDK server version `0.8.0`, protocol `mcp`, path `/mcp` and whether a token is required; it contains no token or tool catalog. CyMCPHub can discover it. CyWinTask scans no ports.
 
 The SDK supports `server/discover`, `tools/list` and `tools/call`, using MCP protocol `2026-07-28`. Discovery has a 30-second TTL; measurement and mutation results are not cached by CyWinTask. Use `permissions.list` to inspect effective access. Free and Token only require `pid` and `created` for termination, without an extra modal or `confirm` argument; an explicitly supplied `confirm:false` is rejected.
 
 The SDK `/v1` endpoint keeps separate Bearer authentication and controlled permissions in every profile. Free does not grant extra `/v1` access. See [connection troubleshooting](doc:troubleshooting#mcp) for common profile, port and permission mistakes.
 
 For the autonomous portable edition, settings and history stay in its own `UserData` folder; installed-copy paths remain unchanged. See [portable storage and relocation](doc:updates#portable).
+
+## Find and call an operation {#gateway}
+
+The distributed application enables five discovery tools and embedded Code Mode.
+Call `cy_tools_search` with
+`{"view":"categories"}` for function counts, then `{"category":"process","query":"name"}`
+to narrow the results. Categories use `permissions`, `system`, `process` and the
+graphical `ui` prefix. Load the selected schema with
+`cy_tools_describe({"name":"process.list"})`, then invoke:
+
+```json
+{"name":"cy_tools_call","arguments":{"name":"process.list","arguments":{"limit":5}}}
+```
+
+This is the `tools/call` payload. Permissions and validation still apply.
+The independent CLI retains direct `list`, `describe` and `invoke` commands.
+
+## Filter and continue reading {#grep}
+
+Add `"grep":{"text":"cpu_percent","limit":2,"context_lines":1}` alongside the
+operation name/arguments in `cy_tools_call`. The native SDK returns matching lines
+and context, and retains the complete result temporarily. For the next page call
+`cy_resources_grep` with the returned `resource.uri`, the same search options and
+`cursor:nextCursor`. Follow resource manifests/chunks with `cy_resources_read`.
+Keep the same credentials. Never rerun an operation to read another page.
+
+## Optional Code Mode and documentation {#optional}
+
+Code Mode is enabled by default and adds `cy_tools_execute` to the catalog.
+Its JavaScript runs inside CyWinTask:
+
+```json
+{"name":"cy_tools_execute","arguments":{"code":"const s = await tools.call('system.summary', {}); const p = await tools.call('process.list', {limit:3}); return {cpu:s.cpu_percent,processes:p.items.map(p=>({pid:p.pid,name:p.name}))};"}}
+```
+
+Only the returned value and completed call count reach the agent. Cancellation or
+failure cannot undo actions already submitted. The five discovery tools remain
+available without Code Mode.
+
+The documentation index is enabled by default. `cy_tools_search({"view":"documentation"})` lists
+the guide and complete manual. Only `readable:true` entries can be read with
+`cy_resources_read`; the CyDoc link opens the reader. Links alone never download
+documents. Readable English/French manuals also support native grep.
+
+Both options can be disabled through the host tool configuration. No document
+body is loaded until a resource read or grep requests it.
+
+Codex app-server and API connections accept the application's tools directly.
+Other CLI and ACP connections use their own native MCP configuration. Configure
+the local CyWinTask address and intended access profile in that client.

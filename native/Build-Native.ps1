@@ -8,6 +8,11 @@ param(
     [string]$CyHWInfoSource,
     [string]$CurlRoot,
     [string]$CurlSource,
+    [switch]$CodeMode = $true,
+    [string]$QuickJSSource,
+    [switch]$Insight,
+    [string]$CyInsightSource,
+    [string]$OfflineNuGetSource,
     [switch]$Offline,
     [switch]$Checks
 )
@@ -140,11 +145,14 @@ $build = if ($BuildDir) { [IO.Path]::GetFullPath($BuildDir) } else { Join-Path $
 New-Item -ItemType Directory -Force $build | Out-Null
 if ($Offline) {
     $env:NUGET_PACKAGES = Join-Path $root 'artifacts/nuget-packages'
-    $env:RestoreSources = Join-Path $root 'artifacts/nuget-feed'
+    $env:RestoreSources = if ($OfflineNuGetSource) { [IO.Path]::GetFullPath($OfflineNuGetSource) } else { Join-Path $root 'artifacts/nuget-feed' }
     $env:RestoreIgnoreFailedSources = 'true'
 }
 $configure = '"{0}" -S "{1}" -B "{2}" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_MAKE_PROGRAM="{3}" -DCYUI_ROOT="{4}" -DCYMCP_SOURCE_DIR="{5}" -DCYHWINFO_SOURCE_DIR="{6}"' -f $cmake, $PSScriptRoot, $build, $ninja, $CyUISource, $CyMCPSDKSource, $CyHWInfoSource
 $configure += ' -DCYWINTASK_VERSION="{0}"' -f $Version
+$configure += ' -DCYMCP_BUILD_CODE_MODE={0} -DCYMCP_ENABLE_INSIGHT={1}' -f @('OFF','ON')[[int]$CodeMode.IsPresent], @('OFF','ON')[[int]$Insight.IsPresent]
+if ($QuickJSSource) { $configure += ' -DCYMCP_QUICKJS_SOURCE_DIR="{0}"' -f ([IO.Path]::GetFullPath($QuickJSSource)) }
+if ($CyInsightSource) { $configure += ' -DFETCHCONTENT_SOURCE_DIR_CYINSIGHTLIB="{0}" -DCYMCP_INSIGHT_FETCH=OFF' -f ([IO.Path]::GetFullPath($CyInsightSource)) }
 if ($CurlRoot) {
     $configure += ' -DCURL_ROOT="{0}" -DCURL_DIR="{0}/lib/cmake/CURL"' -f ([IO.Path]::GetFullPath($CurlRoot))
 }
@@ -166,6 +174,7 @@ $bridgePaths = @("-p:BaseIntermediateOutputPath=$bridgeIntermediate", "-p:BaseOu
 $restore += $bridgePaths
 if ($Offline) {
     $packages = Join-Path $root 'artifacts/nuget-packages'
+    if ($OfflineNuGetSource) { $restore += @('--source', [IO.Path]::GetFullPath($OfflineNuGetSource)) }
     $restore += "-p:RestorePackagesPath=$packages"
     $restore += '--source'
     $restore += $packages
@@ -185,6 +194,7 @@ New-Item -ItemType Directory -Force $OutputDir, $bridgeOutput | Out-Null
 if ($LASTEXITCODE -ne 0) { throw 'Publication du collecteur en échec.' }
 Copy-Item -LiteralPath (Join-Path $build 'CyWinTask.exe') -Destination $OutputDir -Force
 Copy-Item -LiteralPath (Join-Path $build 'CyWinTaskCli.exe') -Destination $OutputDir -Force
+if ($Insight) { Copy-Item -LiteralPath (Join-Path $build 'CyInsightLib.dll') -Destination $OutputDir -Force }
 $sensorRuntime = Join-Path $OutputDir 'cyhwinfo-lhm'
 New-Item -ItemType Directory -Force $sensorRuntime | Out-Null
 Copy-Item -Path (Join-Path $build 'cyhwinfo-lhm/*') -Destination $sensorRuntime -Recurse -Force
@@ -218,6 +228,13 @@ Copy-Item -LiteralPath (Join-Path $CyUISource 'LICENSE') -Destination (Join-Path
 Copy-Item -LiteralPath (Join-Path $CyUISource 'THIRD_PARTY_NOTICES.md') -Destination (Join-Path $licenseDir 'CyUI-Third-Party-Notices.md') -Force
 Copy-Item -LiteralPath (Join-Path $CyUISource 'third_party/imgui/LICENSE.txt') -Destination (Join-Path $licenseDir 'Dear-ImGui.txt') -Force
 Copy-Item -LiteralPath (Join-Path $CyMCPSDKSource 'LICENSE') -Destination (Join-Path $licenseDir 'CyMCPSDK.txt') -Force
+if ($CodeMode) {
+    $engineSource = if ($QuickJSSource) { $QuickJSSource } else { Join-Path $build '_deps/cymcp_quickjs-src' }
+    Copy-Item -LiteralPath (Join-Path $engineSource 'LICENSE') -Destination (Join-Path $licenseDir 'QuickJS-NG-MIT.txt') -Force
+}
+if ($Insight) {
+    Copy-Item -LiteralPath (Join-Path $CyMCPSDKSource 'third_party/cyinsightlib/LICENSE') -Destination (Join-Path $licenseDir 'CyInsightLib-MIT.txt') -Force
+}
 Copy-Item -LiteralPath (Join-Path $CyHWInfoSource 'LICENSE') -Destination (Join-Path $licenseDir 'CyHWInfo.txt') -Force
 Copy-Item -LiteralPath (Join-Path $CyHWInfoSource 'THIRD-PARTY-NOTICES.txt') -Destination (Join-Path $licenseDir 'CyHWInfo-Third-Party-Notices.txt') -Force
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'third_party/hwinfo/LICENSE') -Destination (Join-Path $licenseDir 'hwinfo.txt') -Force
@@ -278,13 +295,13 @@ foreach ($entry in ($needed | Select-Object -Unique)) {
 Get-Item (Join-Path $OutputDir 'CyWinTask.exe'), (Join-Path $OutputDir 'CyWinTaskCli.exe'), (Join-Path $bridgeOutput 'CyWinTask.Bridge.exe')
 if ($Checks) {
     $checksLog = Join-Path $build "checks-$runId.log"
-    $testBuild = '"{0}" --build "{1}" --target CyWinTaskAssistantChecks CyWinTaskUiChecks CyWinTaskMcpChecks CyWinTaskSdkDiscoveryChecks CyWinTaskUpdateChecks CyWinTaskConsoleChecks CyWinTaskHardwareChecks CyWinTaskSensorChecks -j 4' -f $cmake, $build
+    $testBuild = '"{0}" --build "{1}" --target CyWinTaskGatewayChecks CyWinTaskAssistantChecks CyWinTaskUiChecks CyWinTaskMcpChecks CyWinTaskSdkDiscoveryChecks CyWinTaskUpdateChecks CyWinTaskConsoleChecks CyWinTaskHardwareChecks CyWinTaskSensorChecks -j 4' -f $cmake, $build
     & cmd.exe /d /c ('call "{0}" >nul && {1}' -f $vcvars, $testBuild) *> $checksLog
     if ($LASTEXITCODE -ne 0) {
         Select-String -LiteralPath $checksLog -Pattern 'error [CL]|fatal error|FAILED:|CMake Error|ninja:' | Select-Object -Last 20
         throw 'Compilation des contrôles Assistant en échec.'
     }
-    foreach ($testName in @('CyWinTaskAssistantChecks.exe', 'CyWinTaskUiChecks.exe', 'CyWinTaskMcpChecks.exe', 'CyWinTaskSdkDiscoveryChecks.exe', 'CyWinTaskUpdateChecks.exe', 'CyWinTaskConsoleChecks.exe', 'CyWinTaskHardwareChecks.exe', 'CyWinTaskSensorChecks.exe')) {
+    foreach ($testName in @('CyWinTaskGatewayChecks.exe', 'CyWinTaskAssistantChecks.exe', 'CyWinTaskUiChecks.exe', 'CyWinTaskMcpChecks.exe', 'CyWinTaskSdkDiscoveryChecks.exe', 'CyWinTaskUpdateChecks.exe', 'CyWinTaskConsoleChecks.exe', 'CyWinTaskHardwareChecks.exe', 'CyWinTaskSensorChecks.exe')) {
         $testExecutable = Join-Path $OutputDir $testName
         Copy-Item -LiteralPath (Join-Path $build $testName) -Destination $testExecutable -Force
         $previousNoProxy = $env:NO_PROXY

@@ -29,7 +29,7 @@ with tempfile.TemporaryDirectory(prefix='cywintask-hub-test-') as directory:
             url = line.removeprefix('MCP listening at ').strip()
             with urllib.request.urlopen(url.removesuffix('/mcp') + '/.well-known/cymcp', timeout=5) as response:
                 identity = json.load(response)
-            assert identity == {'name': 'CyWinTask', 'version': '0.7.5', 'protocol': 'mcp',
+            assert identity == {'name': 'CyWinTask', 'version': '0.8.0', 'protocol': 'mcp',
                                 'path': '/mcp', 'requiresToken': profile in ('token_only', 'protected')}
             # No --no-port-scan: discovery and listener enumeration belong to the Hub.
             hub_env = dict(os.environ, APPDATA=directory, LOCALAPPDATA=directory,
@@ -40,10 +40,10 @@ with tempfile.TemporaryDirectory(prefix='cywintask-hub-test-') as directory:
             found = [entry for entry in entries if entry.get('connection', {}).get('url') == url]
             assert len(found) == 1, f'Hub did not discover the {profile} endpoint'
             entry = found[0]
-            assert entry['serverName'] == 'CyWinTask' and entry['serverVersion'] == '0.7.5', entry
+            assert entry['serverName'] == 'CyWinTask' and entry['serverVersion'] == '0.8.0', entry
             expected = 'authentication_required' if profile in ('token_only', 'protected') else 'verified'
             assert entry['status'] == expected, entry
-            print(f'PASS CyMCPHub port scan: {profile}, CyWinTask 0.7.5, {expected}')
+            print(f'PASS CyMCPHub port scan: {profile}, CyWinTask 0.8.0, {expected}')
         finally:
             server.terminate()
             server.wait(timeout=5)

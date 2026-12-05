@@ -80,7 +80,7 @@ foreach ($name in @('CyMCPSDK.md', 'CyMCPSDK.fr.md', 'CyInstaller.md', 'CyInstal
 Copy-Item -LiteralPath (Join-Path $projectRoot 'docs/screenshots') -Destination (Join-Path $stage 'docs') -Recurse -Force
 Copy-Item -LiteralPath (Join-Path $projectRoot 'Assets/cywintask-logo-transparent.png') -Destination (Join-Path $stage 'Assets')
 Copy-Item -LiteralPath (Join-Path $projectRoot 'Assets/cywintask.ico') -Destination (Join-Path $stage 'Assets')
-foreach ($name in @('CYUI_REVISION','CYMCP_REVISION','CYHWINFO_REVISION','APP_VERSION')) {
+foreach ($name in @('CYUI_REVISION','CYMCP_REVISION','CYHWINFO_REVISION','APP_VERSION','Tools.example.json','ProcessChain.example.js')) {
     Copy-Item -LiteralPath (Join-Path $projectRoot "native/$name") -Destination (Join-Path $stage 'native')
 }
 Set-Content -LiteralPath (Join-Path $stage 'native/APP_VERSION') -Value $Version -Encoding ascii

@@ -1,0 +1,8 @@
+add_library(cywintask_tools STATIC "${CMAKE_CURRENT_LIST_DIR}/../src/ToolIntegration.cpp")
+target_include_directories(cywintask_tools PUBLIC "${CMAKE_CURRENT_LIST_DIR}/../src")
+target_link_libraries(cywintask_tools PUBLIC CyMCP::Core CyMCP::Insight)
+target_compile_features(cywintask_tools PUBLIC cxx_std_20)
+target_compile_options(cywintask_tools PRIVATE $<$<CXX_COMPILER_ID:MSVC>:/utf-8>)
+if(CYMCP_BUILD_CODE_MODE)
+    target_link_libraries(cywintask_tools PUBLIC CyMCP::CodeMode)
+endif()

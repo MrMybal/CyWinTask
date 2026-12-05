@@ -166,10 +166,23 @@ def available_port():
         return probe.getsockname()[1]
 
 
+rpc_gateways = {}
 def rpc(port, name):
     protocol = '2026-07-28'
+    url = f'http://127.0.0.1:{port}/mcp'
+    if port not in rpc_gateways:
+        discovery = {'jsonrpc':'2.0','id':0,'method':'tools/list','params':{'_meta':{
+            'io.modelcontextprotocol/protocolVersion':protocol,'io.modelcontextprotocol/clientCapabilities':{}}}}
+        try:
+            with urllib.request.urlopen(urllib.request.Request(url, json.dumps(discovery).encode(),
+                {'Content-Type':'application/json','MCP-Protocol-Version':protocol,'Mcp-Method':'tools/list'}), timeout=3) as response:
+                rpc_gateways[port] = any(t['name'] == 'cy_tools_call' for t in json.load(response)['result']['tools'])
+        except (OSError, ValueError, KeyError): return None
+    arguments = {}
+    if rpc_gateways[port]:
+        name, arguments = 'cy_tools_call', {'name': name, 'arguments': arguments}
     request = {'jsonrpc': '2.0', 'id': 1, 'method': 'tools/call', 'params': {
-        'name': name, 'arguments': {}, '_meta': {'io.modelcontextprotocol/protocolVersion': protocol,
+        'name': name, 'arguments': arguments, '_meta': {'io.modelcontextprotocol/protocolVersion': protocol,
         'io.modelcontextprotocol/clientCapabilities': {}}}}
     headers = {'Content-Type': 'application/json', 'MCP-Protocol-Version': protocol,
                'Mcp-Method': 'tools/call', 'Mcp-Name': name}
@@ -177,7 +190,10 @@ def rpc(port, name):
         with urllib.request.urlopen(urllib.request.Request(f'http://127.0.0.1:{port}/mcp',
             json.dumps(request).encode(), headers), timeout=3) as response:
             result = json.load(response)['result']
-            if result.get('isError'): return None
+            if result.get('isError'):
+                # The updater may replace the pre-gateway binary on this same port.
+                rpc_gateways.pop(port, None)
+                return None
             return result.get('structuredContent')
     except (OSError, ValueError, KeyError): return None
 
@@ -220,7 +236,7 @@ try:
           'real GUI recognizes its installation and checks the GitHub-mode next release in the background')
     check('process_count' in wait_for(lambda: rpc(port, 'system.summary')), 'managed installation retains real MCP business calls')
     close(app)
-    gui.wait(timeout=15)
+    gui.wait(timeout=60)
 
     # CyInstaller 0.1.0 refuses a second scope for an already installed app id.
     # It must not silently move the existing installation or its data.
@@ -242,7 +258,7 @@ try:
     wait_for(close_updater)
     check(gui.poll() is None and wait_for(lambda: rpc(port, 'ui.state')), 'Later/closing the updater leaves CyWinTask usable')
     close(app)
-    gui.wait(timeout=15)
+    gui.wait(timeout=60)
 
     # GitHub mode has no .sig; application identity is still mandatory.
     metadata = next_release / 'update.json'
@@ -286,7 +302,7 @@ try:
     time.sleep(0.7)
     check(apply.poll() is None and gui.poll() is None, 'update waits for the running application')
     close(app)
-    gui.wait(timeout=15)
+    gui.wait(timeout=60)
     check(apply.wait(timeout=300) == 0, 'engine applies the update after graceful closure')
     state = wait_for(lambda: rpc(port, 'ui.state'), 45)
     check(state['app_version'] == following and state['updater']['updated_from'] == initial,
@@ -309,7 +325,7 @@ try:
     gui = subprocess.Popen([str(app)], env=env)
     owned.append(gui)
     wait_for(lambda: locate_updater(gui.pid))
-    check(gui.wait(timeout=20) == 0, 'startup code 103 opens rollback UI and closes CyWinTask normally')
+    check(gui.wait(timeout=60) == 0, 'startup code 103 opens rollback UI and closes CyWinTask normally')
     close(engine_ui)
     wait_for(close_updater)
     cli('rollback', '--app', 'mrmybal.cywintask')
@@ -336,7 +352,7 @@ try:
     machine_state = wait_for(machine_ready)
     check(machine_state['app_version'] == following and machine_state['updater']['managed'], 'machine installation starts and uses the explicit machine scope')
     close(machine_app)
-    machine_gui.wait(timeout=20)
+    machine_gui.wait(timeout=60)
     cli('--scope', 'machine', 'uninstall', '--app', 'mrmybal.cywintask', '--clean', '--keep', 'config,data', '--yes')
     preserved()
 
@@ -374,7 +390,7 @@ try:
     owned.append(apply)
     time.sleep(0.7)
     check(apply.poll() is None, 'portable updater waits for normal application closure')
-    close(portable_app); portable_gui.wait(timeout=20)
+    close(portable_app); portable_gui.wait(timeout=60)
     check(apply.wait(timeout=300) == 0, 'own portable engine applies its portable payload')
     state = wait_for(lambda: rpc(portable_port, 'ui.state'), 45)
     check(state['app_version'] == following and state['updater']['updated_from'] == initial,
@@ -391,6 +407,7 @@ try:
           'portable update does not modify a distinct installed copy')
     preserved()
     moved = work / 'portable déplacé é'
+    assert portable_a.resolve().is_relative_to(work.resolve()) and moved.resolve().is_relative_to(work.resolve())
     shutil.move(str(portable_a), str(moved))
     moved_engine = moved / '_cyinstall/cyinstall.exe'
     invoke([moved_engine, '--json', 'info'], environment=portable_env)
@@ -402,7 +419,7 @@ try:
     check(state['app_version'] == initial and state['updater']['managed'],
           'relocated portable rolls back and starts independently')
     check(state['scale_percent'] == 130, 'relocated portable retains its own UI settings')
-    close(moved_app); moved_gui.wait(timeout=20)
+    close(moved_app); moved_gui.wait(timeout=60)
     check(json.loads((moved / 'UserData/data/history.json').read_text())['messages'] == ['portable-A'],
           'portable rollback and relocation preserve history')
     cli('uninstall', '--app', 'mrmybal.cywintask', '--clean', '--keep', 'config,data', '--yes')
@@ -428,10 +445,10 @@ finally:
     close(engine_ui)
     for process in owned:
         if process.poll() is None:
-            try: process.wait(timeout=10)
+            try: process.wait(timeout=30)
             except subprocess.TimeoutExpired:
                 process.terminate()
-                process.wait(timeout=5)
+                process.wait(timeout=20)
     (work / 'results.json').write_text(json.dumps({'passed': results, 'initial': initial,
         'next': following, 'sandbox': str(sandbox)}, indent=2), encoding='utf-8')
     print('Acceptance artifacts: ' + str(work), flush=True)

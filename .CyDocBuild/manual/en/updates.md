@@ -5,14 +5,14 @@ description: Understand the 0.12.0 CyInstaller migration and recover from update
 section: Manual
 parent: quickstart
 order: 120
-revision: 3
+revision: 4
 previous: tools
 next: troubleshooting
 ---
 
 ## Which version is installed? {#getting-started}
 
-CyWinTask 0.12.0 introduces CyInstaller installation and autonomous portable updates. Get the [Windows x64 release](https://github.com/MrMybal/CyWinTask/releases/tag/v0.12.0). The application version is separate from the CyInstaller engine version, 0.1.0.
+CyWinTask 0.12.0 introduces CyInstaller installation and autonomous portable updates. Get the [Windows x64 release](https://github.com/MrMybal/CyWinTask/releases/tag/v0.13.0). The application version is separate from the CyInstaller engine version, 0.1.0.
 
 ## Migrate an older installation {#migration}
 

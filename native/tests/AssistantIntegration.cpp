@@ -39,8 +39,8 @@ public:
         const std::string tool = prompt == "stop" ? "process.terminate" : "system.summary";
         context.emit("ToolStarted", {{"name", tool}});
         Json result = prompt == "stop"
-            ? tools_->invoke(tool, {{"pid", target_->pid}, {"created", target_->created}, {"confirm", true}}, context)
-            : tools_->invoke(tool, Json::object(), context);
+            ? tools_->invoke("cy_tools_call", {{"name", tool}, {"arguments", {{"pid", target_->pid}, {"created", target_->created}, {"confirm", true}}}}, context)
+            : tools_->invoke("cy_tools_call", {{"name", tool}, {"arguments", Json::object()}}, context);
         context.emit("ToolCompleted", {{"name", tool}});
         const std::string answer = prompt == "stop" && result.at("accepted").get<bool>()
             ? "Arrêt du processus de test confirmé."
@@ -126,7 +126,7 @@ int main(int argc, char** argv) {
         ChatConnection connection;
         connection.provider_id = "local-fixture";
         connection.model = "local-fixture";
-        connection.provider.tools = tasks.registry();
+        connection.provider.tools = tasks.toolIntegration()->tools();
         chat.open(connection);
         wait(chat);
         require(chat.state().connected, "chat connects without external provider");

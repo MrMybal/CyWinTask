@@ -5,14 +5,14 @@ description: Comprendre la migration CyInstaller 0.12.0 et résoudre les erreurs
 section: Manuel
 parent: quickstart
 order: 120
-sourceRevision: 3
+sourceRevision: 4
 previous: tools
 next: troubleshooting
 ---
 
 ## Quelle version est installée ? {#getting-started}
 
-CyWinTask 0.12.0 introduit l’installation CyInstaller et les mises à jour portables autonomes. Téléchargez la [release Windows x64](https://github.com/MrMybal/CyWinTask/releases/tag/v0.12.0). La version de l’application est distincte de celle du moteur CyInstaller, 0.1.0.
+CyWinTask 0.12.0 introduit l’installation CyInstaller et les mises à jour portables autonomes. Téléchargez la [release Windows x64](https://github.com/MrMybal/CyWinTask/releases/tag/v0.13.0). La version de l’application est distincte de celle du moteur CyInstaller, 0.1.0.
 
 ## Migrer une ancienne installation {#migration}
 

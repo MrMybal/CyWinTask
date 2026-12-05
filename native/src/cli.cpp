@@ -1,5 +1,6 @@
 #include "TaskService.h"
 #include "McpAccess.h"
+#include "AppTraceSession.h"
 #include <algorithm>
 #include <atomic>
 #include <csignal>
@@ -30,6 +31,9 @@ void help()
 
 int main(int argc, char** argv)
 {
+    AppTraceSession trace;
+    CYMCP_INSIGHT_THREAD_NAME("CyWinTask CLI");
+    CYMCP_INSIGHT_SCOPE("CyWinTask/CLI/Run");
     using namespace cymcp;
     try {
         const std::string command = argc > 1 ? argv[1] : "help";
@@ -44,9 +48,13 @@ int main(int argc, char** argv)
             client.connect();
             Json result;
             if (action == "list") result = client.list_tools();
-            else if (action == "describe" && argc >= 5) result = client.get_tool(argv[4]);
-            else if (action == "invoke" && argc >= 6)
-                result = client.call_tool(argv[4], parse_json(argv[5]));
+            else if (action == "describe" && argc >= 5)
+                result = client.call_tool("cy_tools_describe", {{"name", argv[4]}});
+            else if (action == "invoke" && argc >= 6) {
+                const std::string name = argv[4];
+                result = name.starts_with("cy_") ? client.call_tool(name, parse_json(argv[5]))
+                    : client.call_tool("cy_tools_call", {{"name", name}, {"arguments", parse_json(argv[5])}});
+            }
             else { std::cerr << "Unknown remote action or missing argument. Use --help.\n"; return 2; }
             std::cout << result.dump() << '\n';
             return result.is_object() && result.value("isError", false) ? 1 : 0;
@@ -72,11 +80,16 @@ int main(int argc, char** argv)
         if (command == "invoke") {
             if (argc < 4) { std::cerr << "Usage: invoke NAME '{JSON}' [--allow-stop]\n"; return 2; }
             const Json arguments = parse_json(argv[3]);
-            std::cout << service.registry()->invoke(argv[2], arguments).dump() << '\n';
+            const std::string name = argv[2];
+            auto registry = name.starts_with("cy_") ? service.toolIntegration()->tools() : service.registry();
+            std::cout << registry->invoke(name, arguments).dump() << '\n';
             return 0;
         }
         if (command == "mcp") {
-            McpServer server(*service.registry(), "CyWinTask");
+            const auto integration = service.toolIntegration();
+            McpServerOptions options;
+            options.resources = integration->resources();
+            McpServer server(*integration->tools(), "CyWinTask", options);
             server.serve_stdio(std::cin, std::cout);
             return 0;
         }

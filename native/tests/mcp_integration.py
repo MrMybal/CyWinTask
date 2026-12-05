@@ -64,6 +64,8 @@ def rpc(command, messages):
         process.wait(timeout=60)
 
 def call(request_id, name, arguments):
+    if not name.startswith('cy_'):
+        name, arguments = 'cy_tools_call', {'name': name, 'arguments': arguments}
     return {'jsonrpc': '2.0', 'id': request_id, 'method': 'tools/call',
             'params': {'name': name, 'arguments': arguments}}
 
@@ -75,7 +77,7 @@ discovery = rpc(['mcp'], [
 ])
 assert 3 in discovery, f'Missing read reply; IDs: {sorted(discovery)}'
 assert 'result' in discovery[1]
-assert {'system.summary', 'system.devices', 'process.list', 'process.get', 'process.terminate'} <= {
+assert {'cy_tools_search', 'cy_tools_describe', 'cy_tools_call', 'cy_resources_read', 'cy_resources_grep'} <= {
     tool['name'] for tool in discovery[2]['result']['tools']}
 assert discovery[3]['result'].get('isError') is not True
 assert discovery[4]['result'].get('isError') is True
@@ -201,7 +203,7 @@ try:
     print('Free HTTP MCP read and owned-process mutation without token passed.')
     remote = subprocess.run([str(cli), 'remote', url, 'list'], env=env,
                             text=True, capture_output=True, timeout=60)
-    assert remote.returncode == 0 and 'system.summary' in remote.stdout
+    assert remote.returncode == 0 and 'cy_tools_search' in remote.stdout
     remote = subprocess.run([str(cli), 'remote', url, 'describe', 'system.summary'], env=env,
                             text=True, capture_output=True, timeout=60)
     assert remote.returncode == 0 and 'inputSchema' in remote.stdout

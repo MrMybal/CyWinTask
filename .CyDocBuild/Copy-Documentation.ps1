@@ -2,7 +2,7 @@
 param([Parameter(Mandatory)][string]$Destination)
 $ErrorActionPreference = 'Stop'
 $source = Join-Path (Split-Path $PSScriptRoot -Parent) 'Documentation'
-foreach ($required in @('Documentation.html', 'DocAI.md', 'DocData/manifest.json', 'DocData/data.js', 'DocData/viewer.js', 'DocData/viewer.css', 'DocData/licenses/CyDoc.txt')) {
+foreach ($required in @('Documentation.html', 'DocAI.md', 'DocData/manual-en.md', 'DocData/manual-fr.md', 'DocData/manifest.json', 'DocData/data.js', 'DocData/viewer.js', 'DocData/viewer.css', 'DocData/licenses/CyDoc.txt')) {
     if (-not (Test-Path -LiteralPath (Join-Path $source $required) -PathType Leaf)) {
         throw "Documentation export missing $required. Run npm ci and npm run check in .CyDocBuild first."
     }

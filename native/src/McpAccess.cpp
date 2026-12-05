@@ -17,21 +17,27 @@ std::unique_ptr<cymcp::LocalHttpServer> makeHttpServer(
             throw Error("AuthenticationRequired", "The MCP profile requires a token");
         sdkToken = random_token();
     }
-    auto controlled = std::make_shared<McpServer>(*tasks.registry(), "CyWinTask");
+    const auto controlledTools = tasks.toolIntegration();
+    const auto activeTools = access.control_operations ? controlledTools : tasks.toolIntegration(true);
+    McpServerOptions controlledOptions;
+    controlledOptions.resources = controlledTools->resources();
+    McpServerOptions activeOptions;
+    activeOptions.resources = activeTools->resources();
+    auto controlled = std::make_shared<McpServer>(*controlledTools->tools(), "CyWinTask", controlledOptions);
     auto active = access.control_operations ? controlled
-        : std::make_shared<McpServer>(*tasks.unrestrictedRegistry(), "CyWinTask");
+        : std::make_shared<McpServer>(*activeTools->tools(), "CyWinTask", activeOptions);
     LocalMcpEndpoint endpoint;
     endpoint.name = "CyWinTask";
     endpoint.version = version;
     endpoint.requires_token = [required = access.require_token] { return required; };
-    endpoint.handler = [active, unrestricted = !access.control_operations]
+    endpoint.handler = [active, activeTools, unrestricted = !access.control_operations]
         (const Json& request, const CallContext& context) {
             auto call = context;
             if (unrestricted) call.principal = unrestrictedMcpPrincipal;
             return active->handle(request, call);
         };
     return std::make_unique<LocalHttpServer>(std::move(sdkToken),
-        [controlled, registry = tasks.registry()](const Json& request, const CallContext& context) {
+        [controlled, controlledTools, registry = tasks.registry()](const Json& request, const CallContext& context) {
             if (!request.contains("jsonrpc")) return dispatch_app(*registry, request, context);
             return controlled->handle(request, context);
         }, 4, provider_message_limit, std::move(endpoint));

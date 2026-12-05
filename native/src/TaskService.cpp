@@ -1,4 +1,5 @@
 #include "TaskService.h"
+#include "AppPaths.h"
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -8,6 +9,15 @@
 using cymcp::CallContext;
 using cymcp::Error;
 using cymcp::Json;
+
+std::shared_ptr<ToolIntegration> TaskService::toolIntegration(bool unrestricted) const
+{
+    std::lock_guard lock(gatewayMutex_);
+    auto& gateway = unrestricted ? unrestrictedTools_ : controlledTools_;
+    if (!gateway) gateway = std::make_shared<ToolIntegration>(
+        unrestricted ? unrestrictedRegistry_ : registry_, ToolIntegration::configuration(), app_paths::root());
+    return gateway;
+}
 
 namespace {
 Json finite(double value) { return std::isfinite(value) ? Json(value) : Json(nullptr); }

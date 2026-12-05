@@ -1,10 +1,19 @@
-# CyWinTask 0.12.0
+# CyWinTask 0.13.0
 
-[English](VERSION.md) · [README](README.fr.md) · [Version publiée](https://github.com/MrMybal/CyWinTask/releases/tag/v0.12.0)
+[English](VERSION.md) · [README](README.fr.md) · [Version publiée](https://github.com/MrMybal/CyWinTask/releases/tag/v0.13.0)
 
 **Statut : disponible.** Cette version comprend l’application native Windows x64, son collecteur et le CLI autonome.
 
-## Changements de la version 0.12.0
+## Changements de la version 0.13.0
+
+- Passage à CyMCPSDK 0.8.0 : schémas de fonctions différés, nombres de fonctions par catégorie et recherche limitée à une catégorie.
+- Activation de Code Mode embarqué par défaut. Les chaînes d'API s'exécutent dans CyWinTask et ne retournent que le résultat utile, sans processus JavaScript auxiliaire.
+- Activation de l'index documentaire à la demande : guide IA, manuel CyDoc complet et ressources anglaises/françaises lisibles. Le contenu se charge uniquement sur demande.
+- Ajout du grep natif des résultats avec contexte et pagination sur le résultat conservé, sans rejouer les commandes.
+- Conservation des profils d'accès, droits, contrôles d'identité des processus et annulations. Les traces CyInsight facultatives utilisent une session appartenant à l'application.
+- Construction locale de l'installateur Windows x64, du portable et du payload de mise à jour.
+
+## Déjà présent dans la version 0.12.0
 
 - Intégration de CyInstaller 0.1.0 pour l'installation, les mises à jour GitHub HTTPS/SHA-256, la confirmation de démarrage et le retour arrière.
 - Ajout des recherches en arrière-plan, du bouton Mises à jour et de `--check-updates`, avec le moteur propre à l'installation.
@@ -53,4 +62,4 @@ Les mises à jour utilisent le mode GitHub sans signature Ed25519. Les portables
 - L’historique des applications, la gestion des programmes au démarrage et celle des services ne sont pas encore inclus. CyWinTask ne remplace pas le Gestionnaire de tâches Windows ni ses raccourcis.
 - La compilation depuis les sources demande un accès aux dépôts privés CyUI, CyMCPSDK et CyHWInfo ; les paquets publiés comprennent leurs composants compilés.
 
-Voir le [guide matériel](docs/Hardware.fr.md) et le [guide Assistant, CLI et MCP](docs/CyMCPSDK.fr.md). La [version 0.12.0](https://github.com/MrMybal/CyWinTask/releases/tag/v0.12.0) fournit l’installateur, le ZIP portable et les sommes SHA-256.
+Voir le [guide matériel](docs/Hardware.fr.md) et le [guide Assistant, CLI et MCP](docs/CyMCPSDK.fr.md). La [version 0.13.0](https://github.com/MrMybal/CyWinTask/releases/tag/v0.13.0) fournit l’installateur, le ZIP portable et les sommes SHA-256.

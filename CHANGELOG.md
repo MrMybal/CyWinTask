@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.13.0] - 2026-12-05
+<!-- cyinstaller: severity=recommended -->
+
+### Added
+- Embedded Code Mode enabled by default for in-process API chains.
+- On-demand AI/manual documentation index and readable English/French resources.
+- Native result grep with context, retained-result pagination and no command replay.
+- Optional application-owned CyInsight tracing session.
+
+### Changed
+- CyMCPSDK 0.8.0 at 721df76, with deferred schemas and category discovery.
+- CLI, integrated chat and MCP share the application gateways and retain their access policies.
+- Windows x64 installer, portable and update payload built locally.
+
 ## [0.12.0] - 2026-11-29
 <!-- cyinstaller: severity=recommended -->
 

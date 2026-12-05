@@ -1,4 +1,4 @@
-import { readFile, writeFile, copyFile, mkdir } from 'node:fs/promises';
+import { readFile, writeFile, copyFile, mkdir, readdir } from 'node:fs/promises';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { resolve, join } from 'node:path';
@@ -29,6 +29,23 @@ await writeFile(entry, shell);
 // The generated assistant guide stays outside the human page/search catalog.
 const generated = await readFile(join(output, 'DocAI.md'), 'utf8');
 await writeFile(join(output, 'DocAI.md'), generated + '\n' + await readFile(join(workspace, 'DocAI.md'), 'utf8'));
+// Textual offline resources explicitly registered by the host MCP integration.
+// The reader remains CyDoc; agents can read/grep these snapshots on demand.
+const published = JSON.parse(await readFile(join(output, 'DocData/manifest.json'), 'utf8'));
+for (const locale of ['en', 'fr']) {
+  const folder = join(workspace, 'manual', locale);
+  const pages = [];
+  const publicIds = new Set(published.pages.filter(p => p.locale === locale).map(p => p.id));
+  for (const file of (await readdir(folder)).filter(f => f.endsWith('.md') && f !== 'DocAI.md').sort()) {
+    const source = await readFile(join(folder, file), 'utf8');
+    const metadata = source.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n/)?.[1] ?? '';
+    const id = metadata.match(/^id: (.+)$/m)?.[1].trim();
+    if (!publicIds.has(id) || /^audience: (?:internal|ai)\s*$/m.test(metadata)) continue;
+    const title = source.match(/^title: (.+)$/m)?.[1] ?? file;
+    pages.push(`# ${title}\n\n` + source.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n/, ''));
+  }
+  await writeFile(join(output, 'DocData', `manual-${locale}.md`), pages.join('\n\n'));
+}
 const notices = join(output, 'DocData', 'licenses');
 await mkdir(notices, { recursive: true });
 await copyFile(join(workspace, 'node_modules/cydoc/LICENSE'), join(notices, 'CyDoc.txt'));

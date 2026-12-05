@@ -202,6 +202,16 @@ struct AssistantPane::State {
             if (value.provider_id == providerId && value.available()) return value;
         return std::nullopt;
     }
+    bool usesNativeMcp() const
+    {
+        for (const auto& entry : providerCatalogue) {
+            if (entry.at("id") != providerId) continue;
+            const auto transport = entry.at("transport").get<std::string>();
+            return transport != "app-server-stdio" && transport != "chat-ndjson"
+                && transport.find("sse") == std::string::npos;
+        }
+        return true;
+    }
     void connect()
     {
         if (!tasks.start()) throw Error("Unavailable", tasks.startupError());
@@ -222,7 +232,9 @@ struct AssistantPane::State {
         if (contextKilobytes > 0)
             connection.context.max_bytes = static_cast<std::size_t>(std::clamp(contextKilobytes, 64, 4096)) * 1024;
         if (auto found = detectedProvider()) connection.provider = found->config;
-        connection.provider.tools = tasks.registry();
+        // API tool calling and Codex app-server support host tools. Other native
+        // agents must use their own configured MCP connection to this application.
+        if (!usesNativeMcp()) connection.provider.tools = tasks.toolIntegration()->tools();
         connection.provider.approvals = Policy::deny_all();
         if (address[0]) connection.provider.settings["base_url"] = address;
         if (keyEnvironment[0]) {
@@ -304,6 +316,9 @@ struct AssistantPane::State {
         using ui_kit::pick;
         const auto full = [] { ImGui::SetNextItemWidth(-FLT_MIN); };
         if (cyui::beginSection((std::string(pick("Connexion", "Connection")) + "###assistantConnection").c_str())) {
+            if (usesNativeMcp()) cyui::callout(cyui::Tone::info, pick(
+                "Ce CLI utilise sa configuration MCP native. Configurez-y le serveur local CyWinTask et ses droits avant la connexion.",
+                "This CLI uses its native MCP configuration. Configure the local CyWinTask server and its permissions there before connecting."));
             if (cyui::beginProperties("##assistantProvider", 124.0f)) {
                 cyui::property(ui_locale::tr("Fournisseur"));
                 const float detect = ImGui::GetFrameHeight() + cyui::dp(2.0f);

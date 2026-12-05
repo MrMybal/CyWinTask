@@ -45,11 +45,17 @@ int main() {
             require(!access.require_token || found.advertised, "protected probe uses public advertisement");
             McpClient client(base + "/mcp", access.require_token ? token : "");
             client.connect();
-            const auto rights = client.call_tool("permissions.list", Json::object()).at("structuredContent");
+            const auto call = [&](const std::string& name, const Json& args) {
+                return client.call_tool("cy_tools_call", {{"name", name}, {"arguments", args}});
+            };
+            require(client.list_tools().dump().find("cy_tools_call") != std::string::npos, "gateway exposed over MCP");
+            const auto categories = client.call_tool("cy_tools_search", {{"view", "categories"}}).at("structuredContent");
+            require(categories.at("total_functions") == tasks.registry()->describe().size(), "all operations remain discoverable");
+            const auto rights = call("permissions.list", Json::object()).at("structuredContent");
             bool allAllowed = true;
             for (const auto& item : rights.at("items")) allAllowed &= item.at("allowed").get<bool>();
             require(allAllowed == !access.control_operations, "profile retains operation permissions");
-            require(client.call_tool("system.summary", Json::object()).at("structuredContent")
+            require(call("system.summary", Json::object()).at("structuredContent")
                 .contains("process_count"), "real MCP collector call succeeds");
             if (access.require_token) {
                 require(post(base + "/mcp", Json::object()).status == 401, "MCP rejects missing token");

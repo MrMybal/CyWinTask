@@ -1,10 +1,19 @@
-# CyWinTask 0.12.0
+# CyWinTask 0.13.0
 
-[Français](VERSION.fr.md) · [README](README.md) · [Release](https://github.com/MrMybal/CyWinTask/releases/tag/v0.12.0)
+[Français](VERSION.fr.md) · [README](README.md) · [Release](https://github.com/MrMybal/CyWinTask/releases/tag/v0.13.0)
 
 **Stage: released.** This version includes the native Windows x64 application, its collector and the standalone CLI.
 
-## What changed in 0.12.0
+## What changed in 0.13.0
+
+- Updated CyMCPSDK to 0.8.0 with deferred function schemas, category counts and category-scoped search.
+- Enabled embedded Code Mode by default. Chain API calls inside CyWinTask and return only useful data; no JavaScript helper process is required.
+- Enabled the on-demand documentation index with the AI guide, full CyDoc manual and readable English/French resources. Document bodies load only when requested.
+- Added native result grep with context and pagination over retained results, without replaying commands.
+- Preserved access profiles, operation permissions, process identity checks and cancellation. Optional CyInsight tracing uses one application-owned session.
+- Built the Windows x64 installer, portable and updater payload locally.
+
+## Previously in 0.12.0
 
 - Integrated CyInstaller 0.1.0 for installation, GitHub HTTPS/SHA-256 updates, startup confirmation and rollback.
 - Added background update checks, an Updates button and `--check-updates`, using the installation's own engine.
@@ -53,4 +62,4 @@ Updates use GitHub mode without Ed25519 signatures. Autonomous portables include
 - Application history, startup-program management and service management are not included yet. CyWinTask does not replace Windows Task Manager or its shortcuts.
 - Building from source requires access to the private CyUI, CyMCPSDK and CyHWInfo repositories; the published packages include their compiled components.
 
-See the [hardware guide](docs/Hardware.md) and the [Assistant, CLI and MCP guide](docs/CyMCPSDK.md). The [0.12.0 release](https://github.com/MrMybal/CyWinTask/releases/tag/v0.12.0) provides the installer, portable ZIP and SHA-256 checksums.
+See the [hardware guide](docs/Hardware.md) and the [Assistant, CLI and MCP guide](docs/CyMCPSDK.md). The [0.13.0 release](https://github.com/MrMybal/CyWinTask/releases/tag/v0.13.0) provides the installer, portable ZIP and SHA-256 checksums.
